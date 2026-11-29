@@ -12,6 +12,8 @@
 | `aidd:issue-start` | `gh issue develop`・`gh issue edit`・`gh issue comment` | deny に入れない |
 | `aidd:issue-start` | `git add <ファイル>`（実装で直したファイル・点検で直した md・作った ADR だけをステージに置く） | deny に `git add` を入れない |
 | `init-repo` の `CLAUDE.md`（「実装がひと区切りついたとき」） | `git add <ファイル>`（その区切りで直したファイルだけ）と、`tmp.md` への書き込み | deny に `git add` を入れない |
+| `aidd` の SessionStart フック（`commit-draft.js`）と、`commit` の「以降の区切り」 | `git add <ファイル>`（その区切りで直したファイルだけ）と、`tmp.md` への書き込み。ステージを止められたときは、`git diff HEAD` と `git ls-files -s` で読む | deny に `git add` を入れない。入れても、ステージせずに書く |
+| `aidd` のフック | 環境変数 `CLAUDE_PLUGIN_DATA` を読み、そのフォルダに印のファイル `commit-draft-notice-shown` を書く。環境変数 `AIDD_COMMIT_DRAFT` を読む | なし（リポジトリの外）。`AIDD_COMMIT_DRAFT` は `settings.json` の `env` に入れない（利用者が決める値のため） |
 | `init-repo` の `post-edit-lint.sh` | 編集したファイルに `lefthook run claude-edit` をかける。整形のツールはファイルを書き換える。`--no-auto-install` を付け、`.git/` は書き換えない | なし（フックは deny の対象外） |
 | `project:init-repo` | 「Claude が入れる」を選んだときの、lefthook と Lint・整形のツールの導入。`package.json` があれば、選ばれたパッケージマネージャー（`npm install --save-dev`・`pnpm add -D`・`yarn add --dev`）で `package.json`・lock・`node_modules` に書き込む。lefthook は、npm・pnpm では `--ignore-scripts`、Yarn 2 以降では `--mode=skip-build` を付け、`.git/hooks` を書き換えない。Yarn 1 では lefthook を入れない。`package.json` が無いときと Yarn の PnP では、lefthook を winget・Homebrew でリポジトリの外に入れる | deny に `npm install`・`pnpm add`・`yarn add` と、`package.json` の `Edit` を入れない |
 | `project:init-repo` | 手順 2 の答えに合わせたコピー後の書き換え（承認を得てから）。入れない `docs/` のフォルダを指す行を、コピーした `CLAUDE.md`・`docs/README.md`・`docs/strategies/` の文書から外し、`docs/strategies/test-strategy.md` の「テストの層」の表を差し替える | deny にこれらのファイルの `Edit` を入れない |
