@@ -1,0 +1,16 @@
+{
+  "description": "セッションの開始時に、コミットできる状態になるたびに tmp.md へ下書きを書く手順の場所を、Claude の文脈に入れる。aidd を入れて最初のセッションだけ、そのことをユーザーにも知らせる",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}/hooks/commit-draft.js\" || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
