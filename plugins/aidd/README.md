@@ -12,7 +12,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | `/aidd:issue-start` | Issue の記述を確かめて作業用のブランチを作り、計画モードで要件を詰めてから実装する。実装の後は `docs-sync` の手順で文書の追従を点検して直し、Issue の更新・コミットメッセージ・PR の下書きまで行う（コミット・push は人が行う）。`--issue-only` を付けると、ブランチと実装は行わず、要件を詰めて Issue の本文の更新だけを行う。bot の範囲を超える Issue なら、本文の冒頭に人が対応する注記を置く。`--implement-only` を付けると、Issue の確認と本文の書き換えを省き、変えるファイルの一覧の承認だけを取って実装する |
 | `/aidd:pr-create` | PR 本文とレビュワー向け検証コメントの下書きを生成 |
 | `/aidd:issue-pr-sync` | Issue / PR の本文（PR 本文が空なら新規作成）・タイトル・サイドバーを、現在の差分とレビュー対応に合わせて更新 |
-| `/aidd:commit` | ステージ済み差分と会話の経緯から、リポジトリのコミット規約（無ければ同梱の Conventional Commits 形式の規約）に沿ったメッセージを提案（CI の失敗を直すコミットには失敗した実行の URL を、Discussion で決めたことのコミットには決めた場の Discussion を添える） |
+| `/aidd:commit` | ステージ済み差分と会話の経緯から、リポジトリのコミット規約（無ければ同梱の Conventional Commits 形式の規約）に沿ったメッセージを提案（CI の失敗を直すコミットには失敗した実行の URL を、Discussion で決めたことのコミットには決めた場の Discussion を添える）。以降のコミットできる状態にも、同じ手順で `tmp.md` に書く（コミット・push は人が行う） |
 | `/aidd:research` | 技術調査を `aidd:research` エージェントに委譲し、引用付きで回答 |
 | `/aidd:ai-report` | セッションログを分析し、利用状況・トークンコスト・改善点をレポート化 |
 | `/aidd:docs-sync` | ブランチ差分にドキュメントが追従しているかを点検 |
@@ -30,6 +30,12 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | --- | --- |
 | `pr-review` | PR を 6 観点で並列レビューし、指摘ごとに敵対的検証して、直す箇所を high・medium・low に分け、推奨アクションを添えて出力 |
 | `harness-audit-run` | `/aidd:harness-audit` の本体。設計思想・規約への適合、土台の仕組みの欠け、ファイル間の値の矛盾・重複記述・参照方向違反を監査する。対象の一覧・設計思想の要約・範囲（`scope`）・確認の印（`confirmed`）を `args` で受け取るため、スキルから呼ぶ。確認の印が無い呼び出しは走らない |
+
+同梱フック。
+
+| フック | 用途 |
+| --- | --- |
+| SessionStart（`commit-draft.js`） | 会話の冒頭で、コミットできる状態になるたびに `tmp.md` へ下書きを書く手順（`skills/commit/checkpoint-draft.md`）の場所を Claude に知らせる。環境変数 `AIDD_COMMIT_DRAFT=off` で止める |
 
 収録は上記 9 スキル。WordPress / AWS 固有の Skillは案件リポジトリのローカルに残し、このプラグインには含めない。リポジトリへ規約一式を導入する `init-repo` は [project](../project/README.md) プラグインへ移した（`/project:init-repo`）。
 
@@ -49,7 +55,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | --- | --- | --- |
 | Bash ツール（Windows では Git Bash） | すべて（`date`・ヒアドキュメントなど） | 動かない。PowerShell だけの環境は対象外 |
 | `gh`（GitHub CLI。ログイン済み） | `issue-start`・`issue-pr-sync`・`pr-create`・`pr-review`・`docs-sync`・`harness-audit` | Issue・PR を読めない |
-| Node.js | `issue-start`・`issue-pr-sync`・`pr-create` | 本文の文字数を数えずに進む |
+| Node.js | `issue-start`・`issue-pr-sync`・`pr-create`・SessionStart フック | 本文の文字数を数えずに進む。フックは何もせず、下書きは `/aidd:commit` を打った会話でだけ続く |
 | Python 3.9 以上 | `ai-report` | 集計できない |
 | bash 4.4 以上・perl・awk | `docs-sync`（`issue-start` の点検も） | 足りないと止まる。macOS 標準の bash 3.2 も止まる |
 | `sh` | `commit`（`issue-start` も） | シンボリックリンクを確かめられず止まる |
@@ -78,6 +84,10 @@ aidd/
 ├── workflows/           # 複数エージェントを束ねるスクリプト
 │   ├── pr-review.js
 │   └── harness-audit-run.js
+├── hooks/               # SessionStart フック
+│   ├── hooks.json       # SessionStart で commit-draft.js を実行する（Node.js が無ければ何もしない）
+│   ├── commit-draft.js  # 下書きの手順の場所と、初回だけのお知らせを出す（AIDD_COMMIT_DRAFT=off なら出さない）
+│   └── commit-draft.md  # Claude の文脈に入れる文面
 ├── scripts/             # 複数の Skill が使うスクリプト
 │   └── body_length.js   # Issue・PR の本文の文字数を数える
 └── references/          # Skill が実行時に読む共通規約
@@ -193,6 +203,20 @@ GitHub に書き込むのは次の 2 つ。どこまで Claude に任せるか�
 `tmp/`・`tmp.md` に書くスキルは、書く前に `.gitignore` で除外されているかを確かめる。除外が無くても止めずに書き、足すと混ざらないと伝える。既にある `tmp.md` は、上書きの前に聞く。`.gitignore` は利用者が直す。手順は `references/tmp-ignore.md` にある。
 
 `tmp/` に書くスキル・ワークフローを足すときは、この確かめも入れる。ワークフローは `references/` を読めないため、`pr-review.js` は Context の段で確かめ、戻り値の `tmpNote` で伝える。
+
+### 区切りごとの下書きは、SessionStart フックで促す
+
+`/aidd:commit` を一度打った会話でも、次の修正を終えたとき、利用者が打ち直すまで下書きが書かれなかった。そこで、コミットできる状態（1 つの目的の変更を終え、確かめが通った状態）になるたびに、Claude が `tmp.md` に下書きを書くようにした。コミットと push は、これまでどおり人が行う（[P1](../../docs/policies/p01-operation-boundary.md)・[V3](../../docs/values/v03-human-judgment.md)）。
+
+- 手順の本体は `skills/commit/checkpoint-draft.md` の 1 か所に置く。`commit` の `SKILL.md` の「以降の区切り」の節が、`/aidd:commit` を呼んだ会話の以降の区切りを指し、`hooks/commit-draft.js` が、会話の冒頭で同じファイルの場所を Claude に知らせる
+- フックを SessionStart にしたのは、出力がそのまま Claude の文脈に入るため。Stop フックは毎ターン発火して作業に割り込むため採らない（`config` の `plugin-feedback` も、同じ理由で SessionStart にしている）
+- フックは文字列を渡すだけで、スキルは呼べない。`commit` は `disable-model-invocation: true` のままにし、#43 の決めを変えない。そのため、フックは手順のファイルの場所を渡し、Claude がそのファイルを読む
+- ステージは、基本は Claude が `git add <ファイル>` で、その区切りで直したファイルだけを置く。規約か権限で止められているときは、ステージせずに作業ツリーの差分から書き、`tmp.md` に `git add` のブロックを付ける
+- `allowed-tools` の許可は、スキルを呼んだターンだけで、次のメッセージで解除される。そのため、以降の区切りでは許可プロンプトが出ることがある。減らすなら、利用者が自分の `.claude/settings.local.json` の `permissions.allow` に足す
+- 止めるには、環境変数 `AIDD_COMMIT_DRAFT=off` を設定する（`~/.claude/settings.json` の `env` に入れればよい）。フックは Node.js で動く。Node.js が無い環境では何もせず、下書きは `/aidd:commit` を打った会話でだけ続く
+- 最初に `/aidd:commit` を打ったときの手順 1（ステージ済みが無ければ伝えて終わる）は、今のままにする
+
+Ref: [Extend Claude with skills](https://code.claude.com/docs/en/skills)・[Hooks reference](https://code.claude.com/docs/en/hooks)
 
 ### Issue 番号を省いたら、ブランチ名から取る
 

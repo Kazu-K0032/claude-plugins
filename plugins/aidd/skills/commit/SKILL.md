@@ -19,6 +19,7 @@ argument-hint: "[補足指示（任意。省略時はステージ済みの差分
 | --- | --- |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/commit-rule.md` | 手順 5 でリポジトリの規約が見つからなかったとき、手順 7・8 で規約に無いことを補うとき（形式・commitlint の制約・type ごとの例） |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/output-format.md` | 手順 9 で `tmp.md` に書くとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/commit/checkpoint-draft.md` | 「以降の区切り」で、下書きを書くとき（`/aidd:commit` を打った会話の以降の区切りと、フックがこのファイルを指したとき） |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/split-within-file.md` | 手順 6 で、1 つのファイルの中の変更を別々のコミットに分けるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/ci-run-url.md` | 手順 7 で、CI の失敗を直すコミットに失敗した実行の URL を添えるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/check-symlinks.sh` | 手順 2 で実行する |
@@ -40,7 +41,7 @@ argument-hint: "[補足指示（任意。省略時はステージ済みの差分
 
 ### 1. ステージ済みのファイルを確かめる
 
-`git status` で確かめる。ステージ済みのファイルが無ければ、その旨を伝えて終わる。
+`git status` で確かめる。ステージ済みのファイルが無ければ、その旨を伝えて終わる。以降の区切り（下の節）は、この手順で終わらず、`checkpoint-draft.md` に従う。
 
 ### 2. シンボリックリンクを確かめる
 
@@ -97,14 +98,20 @@ sh "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/check-symlinks.sh"
 
 `output-format.md` の形で書く。既存の `tmp.md` があれば、上書きする前に必ず Read してから Write する（新規ならそのまま作る）。`tmp.md` が除外されていなければ、上書きの前に `tmp-ignore.md` のとおり聞く。書いた後に、手順 5 で使った規約（リポジトリの文書のパスか、同梱の規約か）を伝える。
 
+## 以降の区切り
+
+この会話で `/aidd:commit` を呼んだ後も、コミットできる状態（1 つの目的の変更を終え、確かめが通った状態）になるたびに、`checkpoint-draft.md` に従って `tmp.md` に下書きを書く。利用者がステージして打ち直さなくても、呼んだときと同じ状態にするため。コミット・push はしない。利用者が下書きは要らないと言ったら、この会話では続けない。
+
 ## 禁止事項
 
+- ❌ 以降の区切りで、直したファイル以外をステージに置くこと（`git add -A`・`git add .` を含む）
 - ❌ コミットを実行すること（メッセージは `tmp.md` に書くだけにする）
 - ❌ `git reset` と、`--check` の無い `git apply` を実行すること。パッチは書くだけにする。ステージを動かすのは、`tmp.md` の手順を実行する人のため
 - ❌ 書いたパッチと写しを消すこと。削除は禁止のため、`tmp/` を片付けるときに人がまとめて消す
 
 ## 保守
 
+- 「以降の区切り」は、呼んだスキルの本文が以降のターンにも残ることに頼る。細部を `checkpoint-draft.md` に置くのは、本文の上限（5,000 文字）に収めるため
 - `allowed-tools` に `check-symlinks.sh` の `Bash` パターンを含めていない。プラグインの実体パスは `${CLAUDE_PLUGIN_ROOT}` で解決するが、この変数が `allowed-tools` の frontmatter で展開されるかは公式に記載がないため、当てにせず通常の許可プロンプトを通す
 - `git apply` は `allowed-tools` に載せていない。`--check` を付けても、後ろに `--apply` を付けるとパッチを当て、ステージを書き換えるため、前方一致では許可できない。パッチの確かめ（`git apply --check`）は、許可プロンプトを通す。写しを取る `git show` も、`--output` で書き込めるため、同じく載せていない
 
