@@ -17,7 +17,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | `/aidd:ai-report` | セッションログを分析し、利用状況・トークンコスト・改善点をレポート化 |
 | `/aidd:docs-sync` | ブランチ差分にドキュメントが追従しているかを点検 |
 | `/aidd:harness-audit` | リポジトリが、このマーケットプレイスの設計思想と規約に合うかを、全体・差分・パスから範囲を選んで監査する。全体は init-repo からの作り直しの後や統合ブランチへのマージ前に、差分は PR の前に使う。実行前に、トークンを多く使うことと、件数・エージェント数の見込みを示して聞く |
-| `/aidd:code-audit` | コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを、全体・差分・パスから範囲を選んで監査する。各候補を敵対的に検証し、コードやテストは実行しない。実行前に、件数・エージェント数の見込みを示して聞く |
+| `/aidd:code-audit` | コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを、全体・差分・パスから範囲を選んで監査する。各候補を敵対的に検証し、コードやテストは実行しない。`--url` を付けると、動いているサーバーを Claude in Chrome で開いて指摘を確かめる（手元の外は読むだけ）。実行前に、件数・エージェント数の見込みを示して聞く |
 
 同梱エージェント。
 
@@ -59,6 +59,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | `gh`（GitHub CLI。ログイン済み） | `issue-start`・`issue-pr-sync`・`pr-create`・`pr-review`・`docs-sync`・`harness-audit`・`code-audit` | Issue・PR を読めない |
 | Node.js | `issue-start`・`issue-pr-sync`・`pr-create`・SessionStart フック | 本文の文字数を数えずに進む。フックは何もせず、下書きは `/aidd:commit` を打った会話でだけ続く |
 | Python 3.9 以上 | `ai-report` | 集計できない |
+| Claude in Chrome | `code-audit` の `--url` | ブラウザでの確認を飛ばし、そのことを伝える |
 | bash 4.4 以上・perl・awk | `docs-sync`（`issue-start` の点検も） | 足りないと止まる。macOS 標準の bash 3.2 も止まる |
 | `sh` | `commit`（`issue-start` も） | シンボリックリンクを確かめられず止まる |
 
@@ -275,7 +276,8 @@ Ref: [Extend Claude with skills](https://code.claude.com/docs/en/skills)・[Hook
 `code-audit` は、システムそのもののバグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを見る。脆弱性は claude-security が、設計思想・規約への適合は `harness-audit` が見るため、扱わない。組み込みの `/code-review` は差分の正確性を見るもので、仕様と実装を突き合わせ、ケースを洗い出してから全体を調べる流れは持たない。
 
 - 流れ：Map（入口・モジュール・データの流れ・状態・前提の地図）→ Cases（機能ごとのケース）→ Inspect（束ごとにケースを当てる）→ Verify（候補を 1 件ずつ敵対的に検証）→ Report の順に動く。ケースを先に作るのは、ファイルを読むだけでは、何を確かめるべきかが決まらないため
-- 静的な読解だけ：コードやテストは実行しない。実行には環境と副作用が伴い、許可の線引き（[P1](../../docs/policies/p01-operation-boundary.md)）が広がるため
+- 静的な読解が本体：Workflow はコードやテストを実行しない。実行には環境と副作用が伴い、許可の線引き（[P1](../../docs/policies/p01-operation-boundary.md)）が広がるため
+- ブラウザでの確認：`--url` を付けると、Workflow の後にスキルが Claude in Chrome でサーバーを開き、指摘を確かめてレポートに書き足す。手元（`localhost` など）では操作もするが、手元の外（ステージング・本番）では開いて読むだけにする。本番で送信・削除すると、共有・本番の DB に書き込み、P1 の禁止に当たるため。ログインは人が行い、Claude はブラウザの保存領域を読まない。ブラウザは 1 つしか無く、並行して動くエージェントでは操作がぶつかるため、Workflow には入れない
 - 文書は検査しない：`.md` などの文書は、意図した振る舞いとして Map の段に渡す（`DOC_EXT`）。仕様と実装を突き合わせる根拠にするため
 - 観点の正典：`skills/code-audit/viewpoints.md`。スキルが本文を `args.viewpoints` で渡し、ワークフローは写しを持たない
 - 不要なコード：動的な呼び出し（文字列でのディスパッチ・リフレクション・規約による自動読み込み）で使われうるものは、確定にせず low の「要確認」にする。静的には言い切れないため

@@ -2,8 +2,8 @@
 name: code-audit
 description: コードからシステム全体を把握し、機能ごとに起こりうるケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを、全体・差分（今のブランチの変更）・パス（ディレクトリかファイル）から範囲を選んで監査する。実行前にトークンを多く使うことと、対象の件数・総量・エージェント数の見込みを示して続けるかを聞き、Workflow（code-audit-run）で各候補を敵対的に検証して tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md に出力する。コードやテストは実行しない。リリース前の点検や、大きな変更の後に、システムそのものの不具合を全体から探すときに使用する
 disable-model-invocation: true
-allowed-tools: Read, Glob, Grep, AskUserQuestion, Bash(git branch --show-current), Bash(git check-ignore:*), Bash(gh pr view:*)
-argument-hint: "[範囲（任意。省略時は全体・差分・パスから質問する。例: --diff、src lib）]"
+allowed-tools: Read, Glob, Grep, AskUserQuestion, Bash(git branch --show-current), Bash(git check-ignore:*), Bash(gh pr view:*), Edit(tmp/*/code-audit_*.md)
+argument-hint: "[範囲（任意。省略時は全体・差分・パスから質問する。例: --diff、src lib）] [--url（任意。省略時はブラウザで確かめない。付けると、渡した URL のサーバーで指摘を確かめる。例: --url http://localhost:3000）]"
 ---
 
 # コード監査（code-audit）
@@ -12,8 +12,8 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 
 仕様や構成の文書を意図した振る舞いとして読むため、先に `/aidd:harness-audit` で文書の食い違いを直してから使うと、結果が確かになる。
 
-- 外へ書き込むもの：`tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` のレポート（Workflow が書く）。検出とレポートだけを行い、ファイルは直さない。コードやテストは実行しない
-- 人がすること：見込みを見て、続けるかを選ぶ。レポートの指摘を読み、直すかを決める
+- 外へ書き込むもの：`tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` のレポート（Workflow が書き、手順 7 で書き足す）。ファイルは直さない。コードやテストは実行しない。`--url` のときは、ブラウザでページを開いて読み、手元のサーバーでは画面を操作する（データを書き換えることがある）
+- 人がすること：見込みを見て、続けるかを選ぶ。`--url` のときは、確かめるものを選び、要ればログインする。レポートの指摘を読み、直すかを決める
 
 ## 参照ファイル
 
@@ -25,11 +25,12 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 | `${CLAUDE_PLUGIN_ROOT}/references/base-branch.md` | 手順 3 で、差分のマージ先を決めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/viewpoints.md` | 手順 6 で Workflow を呼ぶとき（本文を渡す）。何を見るかを説明するとき |
 | `${CLAUDE_PLUGIN_ROOT}/workflows/code-audit-run.js` | 手順 4・5 で見込みを出すとき。監査の本体。モデルと effort は `MODELS`、束ね方は `BATCH`、検査しない文書は `DOC_EXT`、体数は `planned` の式と `AGENT_PLAN_LIMIT` が正典 |
-| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/errors.md` | 手順 7 で、戻り値に `stopped` か途中で止まった段があったとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/browser-check.md` | 手順 7 で、`--url` のサーバーをブラウザで確かめるとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/errors.md` | 手順 8 で、戻り値に `stopped` か途中で止まった段があったとき |
 
 ## 想定している引数
 
-`$ARGUMENTS` は、監査の範囲。`--diff` なら差分、パス（空白区切り。ディレクトリかファイル）ならパス、空なら質問で選ぶ。`--diff` とパスが混ざっていたら、選び直してもらう（`audit-scope.md`）。無いパスと、`--diff`・パス以外の指定は使わず、使える指定を示して聞く。
+`$ARGUMENTS` は、監査の範囲。`--diff` なら差分、パス（空白区切り。ディレクトリかファイル）ならパス、空なら質問で選ぶ。`--diff` とパスが混ざっていたら、選び直してもらう（`audit-scope.md`）。`--url <URL>` は範囲と一緒に指定でき、手順 7 でその URL のサーバーを確かめる。無いパスと、`--diff`・パス・`--url` 以外の指定は使わず、使える指定を示して聞く。
 
 ## 出力先
 
@@ -61,6 +62,7 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 - 束の数：コードを `BATCH` の決め方で数える
 - エージェント数：`planned` の式で数える。検証は候補 1 件ごとに 1 体で、候補の数だけ増えることも添える
 - モデルと effort：`MODELS` を読み、どの段をどのモデル・effort で動かすかを書く。段ごとに固定していることも添える
+- `--url` のとき：ブラウザでの確認は Workflow の後に行い、確かめるものを手順 7 で別に聞くことを添える
 
 ### 5. 続けるかを聞く
 
@@ -93,7 +95,11 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 - `scope.kind` は `all`・`diff`・`dir`。差分なら `base`、パスなら `paths`、`total` に全体の件数を入れる
 - 名前で呼べなければ、`scriptPath` に `${CLAUDE_PLUGIN_ROOT}/workflows/code-audit-run.js` を渡す。どちらでも呼べなければ、`workflow-unavailable.md` に従う
 
-### 7. 報告する
+### 7. ブラウザで確かめる
+
+`--url` があり、戻り値に `stopped` が無ければ、`browser-check.md` に従い、戻り値の `browserChecks` と `pages` をブラウザで確かめて、レポートに書き足す。`--url` が無ければ、手順 8 へ進む。
+
+### 8. 報告する
 
 Workflow の戻り値から、次を伝えて終わる。戻り値に `stopped` があれば、`errors.md` に従う。
 
@@ -103,6 +109,7 @@ Workflow の戻り値から、次を伝えて終わる。戻り値に `stopped` 
 - 検査したコードの数・洗い出したケースの数・候補の数・検証で落とした数・確定した指摘の数（うち要確認）
 - 検証していない候補（`unverified`）と、途中で止まった段（`failed`・`notInspected`）が 0 でなければ、`errors.md` に従う
 - `file` が `null` なら、レポートを書けなかったことを伝え、上の件数を戻り値から伝える
+- `--url` のときは、URL の種類（手元・手元の外）と、確かめた件数・再現した件数・確かめなかった件数と理由
 
 ## 禁止事項
 
@@ -110,9 +117,11 @@ Workflow の戻り値から、次を伝えて終わる。戻り値に `stopped` 
 - ❌ 利用者に伝えずに、対象を減らす
 - ❌ 範囲を絞ったのに、範囲の外に不具合が無かったと伝える
 - ❌ 監査の結果を受けて、対象のファイルを直す。コードやテストを実行する
+- ❌ 手元の外の URL で、送信・削除・更新の操作をする。ログインの情報を入力する。ブラウザの保存領域を読む（P1）
 
 ## 保守
 
 - 監査の本体は Workflow の `code-audit-run` で、このスキルはその入口になる。範囲の決め方は `harness-audit` と共有する
 - 手順 6 の実行の前に、Workflow の許可プロンプトが出る。`allowed-tools` に `Workflow` を入れていないため
 - `allowed-tools` の `Bash` は `harness-audit` と同じ読み取り。`git diff`・`git fetch` を入れない理由も同じ（P1）
+- ブラウザでの確認は、Workflow ではなくこのスキルで行う。ブラウザは 1 つで、並行して動くエージェントでは操作がぶつかるため。Claude in Chrome のツールは `allowed-tools` に入れず、許可プロンプトを通す

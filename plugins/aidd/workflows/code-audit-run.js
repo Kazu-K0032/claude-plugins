@@ -90,11 +90,12 @@ const MAP_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['kind', 'name', 'file'],
+        required: ['kind', 'name', 'file', 'urlPath'],
         properties: {
           kind: { type: 'string', description: '入口の種類（例: HTTP ルート, CLI, cron, イベント）' },
           name: { type: 'string' },
           file: { type: 'string' },
+          urlPath: { type: 'string', description: '画面か API のルートなら、URL のパス（例: /login）。動的な部分は [id] のまま書く。ルートでなければ空文字' },
         },
       },
     },
@@ -200,7 +201,7 @@ const INSPECT_SCHEMA = {
 const VERDICT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['isReal', 'needsCheck', 'severity', 'path', 'reason', 'fix'],
+  required: ['isReal', 'needsCheck', 'severity', 'path', 'reason', 'fix', 'browser'],
   properties: {
     isReal: { type: 'boolean', description: '本当に起きる経路があれば true' },
     needsCheck: { type: 'boolean', description: '動的な呼び出しで使われうる不要なコードなど、静的には言い切れないものは true（severity は low）' },
@@ -208,6 +209,19 @@ const VERDICT_SCHEMA = {
     path: { type: 'string', description: 'たどった経路（入口からこの行までの ファイル:行 の並び）' },
     reason: { type: 'string', description: '確定・落とした理由（既存のガード・テスト・仕様のどれを見たか）' },
     fix: { type: 'string', description: '直し方（1〜2 文）' },
+    browser: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['possible', 'page', 'steps', 'observe', 'mutates'],
+      description: '動いているサーバーをブラウザで開いて、この指摘を確かめられるか。スキルが --url のときに使う',
+      properties: {
+        possible: { type: 'boolean', description: '画面の表示・コンソール・ネットワークの記録で確かめられれば true' },
+        page: { type: 'string', description: '開く URL のパス（例: /login）。possible=false なら空文字' },
+        steps: { type: 'string', description: 'ページを開いた後の操作（例: 誤ったパスワードで送信する）。開くだけなら空文字' },
+        observe: { type: 'string', description: '何を見れば再現したと言えるか（表示・コンソールのエラー・リクエストの数や時間）' },
+        mutates: { type: 'boolean', description: '操作がデータを書き換える（送信・削除・更新）なら true' },
+      },
+    },
   },
 }
 
@@ -360,7 +374,7 @@ const map = await agent(
     docFiles.length ? JSON.stringify(docFiles) : '（なし）',
     '',
     '【まとめること】Glob / Grep / Read で調べる。',
-    '- entrypoints: 入口（HTTP のルート・CLI・トリガー・ジョブ・フック・export された公開関数など）',
+    '- entrypoints: 入口（HTTP のルート・CLI・トリガー・ジョブ・フック・export された公開関数など）。画面か API のルートなら、urlPath に URL のパスを書く',
     '- modules: 主なモジュールと、その境界・役割',
     '- externalIO: 外部との入出力（DB・外部 API・ファイル・環境変数・ネットワーク）',
     '- state: 持つ状態（キャッシュ・セッション・グローバル変数・永続化）',
@@ -509,6 +523,7 @@ const perBatch = await pipeline(
             '',
             'severity は影響度（high=データの破損・誤った結果・止まる処理・要件を満たさない作り, medium=特定の条件でだけ起きる不具合・性能の劣化・保守を難しくするもの, low=軽微・要確認）で付ける。',
             'path には、たどった経路を ファイル:行 の並びで書く。reason には、確定・落とした理由を、見たガード・テスト・仕様とともに書く。fix には直し方を 1〜2 文で書く。',
+            'browser には、動いているサーバーをブラウザで開いて確かめられるか（開くページ・操作・見るもの・データを書き換えるか）を書く。サーバーの内部だけで起きて画面・コンソール・ネットワークに出ないものは possible=false にする。',
             'ファイルの修正はしない。コードやテストは実行しない。',
           ].join('\n'),
           { label: `verify:${c.file}:${c.line}`, phase: 'Verify', schema: VERDICT_SCHEMA, ...MODELS.verify }
@@ -528,7 +543,8 @@ const notInspectedFiles = codeFiles.filter((f) => !inspectedFiles.has(f))
 const notInspected = notInspectedFiles.length
 const candidateCount = finished.reduce((n, b) => n + b.candidates, 0)
 const allVerdicts = finished.flatMap((b) => b.verdicts)
-const confirmed = allVerdicts.filter((v) => v.isReal)
+// 確定指摘に F1, F2… の id を振る。レポートの見出しと、スキルがブラウザで確かめた結果を書き足すときの目印にするため
+const confirmed = allVerdicts.filter((v) => v.isReal).map((v, i) => ({ id: `F${i + 1}`, ...v }))
 const dropped = allVerdicts.length - confirmed.length
 const needsCheck = confirmed.filter((v) => v.needsCheck).length
 const failedCount = finished.reduce((n, b) => n + b.failed, 0)
@@ -605,6 +621,7 @@ const report = await agent(
     '  - 「検査できなかったファイル：…」「検証できなかった候補のファイル：…」（上の同じ名前の項目のパスを、省かずにすべてコードスパンで並べる。「なし」なら、その行は書かない）',
     '  - 「扱わないもの：脆弱性は claude-security、設計思想・規約への適合は harness-audit、リンク切れ・書式は Lint の担当。コードやテストは実行していない」',
     '- 注記の後に、次の見出しをこの順で置く: 「## high」「## medium」「## low」「## 推奨アクション」。severity ごとに指摘を分ける。',
+    '- 各指摘の先頭に id（F1 など）を書く。スキルが後からブラウザでの確認の結果を書き足す目印になるため、id は変えない。',
     '- 各指摘は「問題（problem）/ 起きる条件（condition。入力と状態）/ 根拠（file:line と、たどった経路 path。basis の日本語名と source）/ 直し方（fix）」を含め、観点の分類を日本語名で添える。needsCheck=true の指摘は、先頭に「要確認」と書き、動的な呼び出しで使われうるため参照を人が確かめると添える。',
     '- 指摘が無い見出しには「なし」と 1 行書く。確定指摘が 0 件なら、4 つの見出しとも「なし」にする。',
     '- 推奨アクションは、直す順に番号を付けて 1 行ずつ書く。最大 5 件。high の指摘から先に並べ、対象ファイルと、何を直すかを書く。同じ原因の指摘は 1 項目にまとめる。要確認の指摘は「参照を確かめてから消す」と書く。',
@@ -639,4 +656,9 @@ return {
   failedFiles,
   notInspected,
   notInspectedFiles,
+  // スキルが --url のときに使う。ブラウザで確かめられる確定指摘と、画面・API のルート
+  browserChecks: confirmed
+    .filter((v) => v.browser && v.browser.possible)
+    .map((v) => ({ id: v.id, severity: v.severity, file: v.file, line: v.line, problem: v.problem, ...v.browser })),
+  pages: (map.entrypoints || []).filter((e) => e.urlPath).map((e) => ({ name: e.name, kind: e.kind, urlPath: e.urlPath, file: e.file })),
 }

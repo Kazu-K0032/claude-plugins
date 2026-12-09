@@ -1,6 +1,6 @@
 # 監査が止まったとき（code-audit）
 
-手順 7 で、Workflow の戻り値に `stopped` があったとき・途中で止まった段があったときに読む。Workflow が使えないときは `workflow-unavailable.md`、差分が使えないときは `audit-scope.md` の「差分が使えないとき」に従う（どちらも `SKILL.md` の「参照ファイル」の表にあるパス）。
+手順 8 で、Workflow の戻り値に `stopped` があったとき・途中で止まった段があったときに読む。ブラウザでの確認が止まったときは、`browser-check.md` の「止めるとき」に従う。Workflow が使えないときは `workflow-unavailable.md`、差分が使えないときは `audit-scope.md` の「差分が使えないとき」に従う（どちらも `SKILL.md` の「参照ファイル」の表にあるパス）。
 
 ## 監査の前に止まったとき
 
