@@ -40,9 +40,11 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 
 ## 手順
 
-### 1. Workflow が使えるかを確かめる
+### 1. Workflow とブラウザが使えるかを確かめる
 
 `Workflow` ツールが使えるツールの中に無ければ（遅延読み込みのツールは `ToolSearch` で探す）、`workflow-unavailable.md` に従って終わる。範囲と見込みを決めた後で使えないと分かるのを避けるため。
+
+`--url` があれば、`browser-check.md` の「接続を確かめる」に従う。Workflow の後でつながらないと分かるのを避けるため。
 
 ### 2. 範囲を決める
 
@@ -62,7 +64,7 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 - 束の数：コードを `BATCH` の決め方で数える
 - エージェント数：`planned` の式で数える。検証は候補 1 件ごとに 1 体で、候補の数だけ増えることも添える
 - モデルと effort：`MODELS` を読み、どの段をどのモデル・effort で動かすかを書く。段ごとに固定していることも添える
-- `--url` のとき：ブラウザでの確認は Workflow の後に行い、確かめるものを手順 7 で別に聞くことを添える
+- `--url` のとき：手順 1 の接続の結果と、ブラウザでの確認は手順 7 で聞くことを書く
 
 ### 5. 続けるかを聞く
 
@@ -76,6 +78,7 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 
 - 検査するコードが 0 件なら、「全部」は出さない。Workflow 側でも止まる
 - `planned` が `AGENT_PLAN_LIMIT` を超えそうなら、「全部」は出さない。Workflow 側でも止まる
+- 手順 1 でつながらなければ、`browser-check.md` の「つながらないとき」に替える
 
 ### 6. Workflow を呼ぶ
 
@@ -97,7 +100,7 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 
 ### 7. ブラウザで確かめる
 
-`--url` があり、戻り値に `stopped` が無ければ、`browser-check.md` に従い、戻り値の `browserChecks` と `pages` をブラウザで確かめて、レポートに書き足す。`--url` が無ければ、手順 8 へ進む。
+`--url` があり、手順 5 でブラウザなしを選ばず、戻り値に `stopped` も無ければ、`browser-check.md` に従い、戻り値の `browserChecks` と `pages` を確かめてレポートに書き足す。ほかは手順 8 へ進む。
 
 ### 8. 報告する
 
