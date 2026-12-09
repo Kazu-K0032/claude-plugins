@@ -16,11 +16,18 @@
 
 手順 5 で、続けるかの問いと同じ `AskUserQuestion` に、次の問いを足す。ログを読ませるかは、利用者が組織の決まりと契約から決めることのため。
 
-問いの本文には、次の 3 つを書く。
+問いの本文には、次を書く。
 
 - 読ませるログの件数とパス（多ければ、先頭の数件と件数）
 - ログの中身は、レポートを見る前に、監査のエージェントが読み、Anthropic のサーバーに送られること。ログには、トークン・パスワード・メールアドレスなどが入りうること
-- 送ったデータを学習に使うかは、プランと設定で決まること。Team・Enterprise のプランと API は、商用の規約で学習に使われない。Free・Pro・Max のプランは、利用者がアカウントの設定で選ぶ。学習に使われなくても、送ること自体を組織の決まりが禁じていれば、読ませない
+- 送ったデータを学習に使うかは、ログインしたアカウントの種類と設定で決まること
+  - Team・Enterprise のプランと API（商用の規約）は、学習に使われない。ただし、組織が Development Partner Program に参加したときと、`/feedback` で送ったものは除く
+  - Free・Pro・Max のプランは、Settings > Privacy の「Help Improve our AI models」がオンなら学習に使われる。オフでも、安全性の確認の対象になったものは使われることがある
+- 学習に使われなくても、送ったデータは Anthropic に保持されること。保持の期間は、商用の標準と、個人のプランで学習がオフなら 30 日、個人のプランで学習がオンなら 5 年
+- 読んだログの一部は、手元のセッションの記録（`~/.claude/projects/`）にも、既定で 30 日、平文で残ること
+- 送ること自体を組織の決まりが禁じていれば、読ませないこと
+
+出典は、[Data usage - Claude Code Docs](https://code.claude.com/docs/en/data-usage) と、[How do I change my model improvement privacy settings?](https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings)（2026-12-09 に確かめた）。扱いが変わることがあるため、問いの本文には出典の URL も添える。
 
 | 選択肢 | 次の動き |
 | --- | --- |
