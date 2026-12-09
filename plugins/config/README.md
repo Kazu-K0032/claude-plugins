@@ -1,6 +1,6 @@
 # config
 
-ユーザー全体（`~/.claude/`）の Claude Code 設定を整える Skill 集。どのリポジトリで作業していても共通の設定（ステータスライン・応答言語）を入れること、スコープをまたいだ設定の衝突・重複を点検すること、このマーケットプレイスのプラグインで見つけた不具合・改善案を Issue にすること、サイドバーのボタンで応答の書き方とチャットモードを切り替え、スキルの実行時に `SKILL.md` へのリンクを出す mod を入れることを扱う。
+ユーザー全体（`~/.claude/`）の Claude Code 設定を整える Skill 集。どのリポジトリで作業していても共通の設定（ステータスライン・応答言語・Claude in Chrome のブラウザの選び方の決まり）を入れること、スコープをまたいだ設定の衝突・重複を点検すること、このマーケットプレイスのプラグインで見つけた不具合・改善案を Issue にすること、サイドバーのボタンで応答の書き方とチャットモードを切り替え、スキルの実行時に `SKILL.md` へのリンクを出す mod を入れることを扱う。
 
 リポジトリ単位の設定（`.claude/`・`.github/` 等）は [project](../project/README.md) の `/project:init-repo` が扱う。例外として、`/config:plugin-feedback` だけは、承認を省く切り替えを作業ディレクトリの `.claude/settings.local.json` に書き込む（理由は「設計上の決めごと」）。
 
@@ -8,7 +8,7 @@
 
 | スキル | 用途 |
 | --- | --- |
-| `/config:setup-global` | `~/.claude/settings.json` に 2 行のステータスラインと日本語での応答（`language`）を設定 |
+| `/config:setup-global` | `~/.claude/settings.json` に 2 行のステータスラインと日本語での応答（`language`）を設定。`~/.claude/CLAUDE.md` に、Claude in Chrome で複数のブラウザがつながっているとき呼び出し側の PC のブラウザを使う決まり（`instructions`）を、印で囲んだ節として足す。`--instructions-only` で、この決まりだけを扱える |
 | `/config:conflicts` | settings.json の各スコープ・権限ルール・フック・MCP サーバー・スキル・CLAUDE.md を横断して、衝突・重複を点検 |
 | `/config:plugin-feedback` | セッション中に見つけた、このマーケットプレイスのプラグインの不具合・改善案を、下書きの承認後に `Kazu-K0032/claude-plugins` の Issue にする（関連する Issue があればコメントで追記。承認は省くこともできる）。下書きの前に、同じ件の Issue の状況と、方針とのずれを伝える |
 | `/config:mod-output-customize` | サイドバーのボタンで、応答の書き方・読み取り専用のチャットモードを切り替える mod を `~/.claude/mods/` に入れる。この mod は、`aidd`・`config`・`project` のスキルの実行時に、その `SKILL.md` へのリンクも出す。詳細は [README](skills/mod-output-customize/README.md) |
@@ -61,7 +61,11 @@ config/
 └── skills/
     ├── setup-global/
     │   ├── SKILL.md
+    │   ├── browser-rule.md        # CLAUDE.md に足す、ブラウザの選び方の決まりの文面
+    │   ├── instructions.md        # CLAUDE.md の判定・計画・書き込み・確認
+    │   ├── output-format.md       # すべて「同一」のときの報告の形
     │   ├── statusline-display.md  # ステータスラインの表示内容
+    │   ├── statusline-install.md  # スクリプトの配置と settings.json の新規作成
     │   ├── verify.md              # 導入後の動作の確かめ方
     │   └── scripts/
     │       └── statusline.js  # ステータスラインの本体（~/.claude/statusline/ へコピーして使う）
@@ -100,6 +104,7 @@ config/
 - **スキルの手順書へのリンクは、mod で出す**。フックの `systemMessage` はリンクの書式を受け付けず、長い URL がそのまま出るため、mod の `ui.render` でテキストリンクとして描く。リンク先は、入れているプラグインの版のタグ（`~/.claude/plugins/installed_plugins.json` の版から作る）。版が `数字.数字.数字` の形でなければ入れたコミット（`gitCommitSha`）、それも使えなければ `main` を指す。タグはリリースで作られるため、版を上げてもリリース前は開けない。同じプラグインの記録が複数あって動いている版を選べないとき、手元に `SKILL.md` が無い workflow（`pr-review` など）は、リンクを出さない。止めるボタンは付けない（要らなければ mod を外す）
 - **ステータスラインのスクリプトは `~/.claude/` へコピーして使う**。プラグインは `statusLine` を設定できず、ユーザーの `settings.json` では `${CLAUDE_PLUGIN_ROOT}` が展開されないため。プラグインの更新後は `/config:setup-global` を再実行してコピーし直す
 - **既存の設定は承認なしに上書きしない**（[P1](../../docs/policies/p01-operation-boundary.md)）。`setup-global` は変更前後の値を表で見せてから書き込む
+- **`~/.claude/CLAUDE.md` には、印で囲んだ節だけを足す**。CLAUDE.md は利用者が自由に書く文書で、設定のキーのように値を比べられない。そのため、開始・終了の印の間だけを同梱の文面（`browser-rule.md`）と比べ、印の外には触れない。利用者が手で書いた指示を消さず、再実行で「同一・未設定・異なる」を判定できるようにするため。印が壊れているときは書かない
 - **`conflicts` は読み取り専用**。修正案は出すが、設定ファイルは書き換えない。`~/.claude.json` は認証情報を含むため、スクリプトが MCP の起動方法だけを抜き出して渡す
 - **起票の提案は SessionStart フックで入れる**。SessionStart の出力はそのまま Claude の文脈に入り、プラグインと一緒に更新・削除される。ほかの方法は次の理由で採らない
   - SessionEnd フック：出力が Claude にもユーザーにも届かない
