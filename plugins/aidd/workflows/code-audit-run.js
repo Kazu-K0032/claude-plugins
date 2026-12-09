@@ -53,7 +53,8 @@ const BATCH = { smallBytes: 8000, maxBytes: 32000, maxFiles: 8 }
 
 // --- 検査しない文書 ---
 // 文書は検査せず、意図した振る舞いとして Map の段に渡す。正典は skills/code-audit/viewpoints.md の「意図した振る舞いとして読むもの」。
-const DOC_EXT = /\.(md|mdx|rst|txt|adoc)$/i
+// `.txt` のうち、依存や設定の定義（requirements*.txt・constraints*.txt・CMakeLists.txt）は文書でなくコードとして検査する。
+const DOC_EXT = /\.(md|mdx|rst|adoc)$|(?<!(^|\/)(requirements[^/]*|constraints[^/]*|CMakeLists))\.txt$/i
 
 // 1 つの workflow のエージェント数は合計 1,000 が上限。途中で当たって結果が欠ける前に止められるよう、
 // 実行前に数えられる体数（候補の検証を除く）がこれを超えたら実行しない。

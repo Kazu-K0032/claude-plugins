@@ -59,7 +59,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | `gh`（GitHub CLI。ログイン済み） | `issue-start`・`issue-pr-sync`・`pr-create`・`pr-review`・`docs-sync`・`harness-audit`・`code-audit` | Issue・PR を読めない |
 | Node.js | `issue-start`・`issue-pr-sync`・`pr-create`・SessionStart フック | 本文の文字数を数えずに進む。フックは何もせず、下書きは `/aidd:commit` を打った会話でだけ続く |
 | Python 3.9 以上 | `ai-report` | 集計できない |
-| Claude in Chrome | `code-audit` の `--url` | ブラウザでの確認を飛ばし、そのことを伝える |
+| Claude in Chrome | `code-audit` の `--url` | 実行の前に分かる。直してやり直す・ブラウザなしで続ける・範囲を選び直す・中止から選ぶ |
 | bash 4.4 以上・perl・awk | `docs-sync`（`issue-start` の点検も） | 足りないと止まる。macOS 標準の bash 3.2 も止まる |
 | `sh` | `commit`（`issue-start` も） | シンボリックリンクを確かめられず止まる |
 

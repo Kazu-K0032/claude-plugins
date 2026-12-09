@@ -15,9 +15,9 @@
 ## 測る前に
 
 - 開くページは 10 件までにし、超えたら一覧で選んでもらう。手元の外のサーバーにも負荷をかけるため
-- 1 回目の読み込みの通信に、開発サーバーの印（`/_next/webpack-hmr`・`/@vite/client`・`__webpack_hmr` など）があれば、開発サーバーとして扱う。開発サーバーは本番のビルドより遅く、開発のときだけの二重の呼び出し（React の Strict Mode など）やログも入る。そのため、時間とメモリの値で判定せず、注記にそのことと、本番のビルド（例：`next build` の後に `next start`）で測り直す案を書く
-- ページごとに 3 回開く。各回の前に、`read_network_requests` と `read_console_messages` を `clear: true` で読み、前の記録を消す
-- 開いた後、`document.readyState` が `complete` になり、通信が 2 秒止まるまで待つ。画面が後から取りに行く通信も数えるため
+- 1 回目の読み込みの通信に、開発サーバーの印（`/_next/webpack-hmr`・`/@vite/client`・`__webpack_hmr` など）があれば、開発サーバーとして扱う。開発サーバーは本番のビルドより遅く、開発のときだけの二重の呼び出し（React の Strict Mode など）やログも入る。そのため、時間・メモリ・通信の大きさ・圧縮・キャッシュ・DOM の要素数・ログの値では判定せず（通信の失敗・混在・コンソールのエラーだけを見る）、注記にそのことと、本番のビルド（例：`next build` の後に `next start`）で測り直す案を書く
+- ページごとに 3 回開く。各回の前に、`read_network_requests` と `read_console_messages` を `clear: true` で読み、前の記録を消す。件数の上限（`limit`）は大きい値（例：1000）で指定する。既定のままだと一部しか読まず、本数や遅い通信が実際より少なく出るため。返った件数が上限と同じなら、注記に「過小の可能性」と書く
+- 開いた後、`document.readyState` が `complete` になり、通信が 2 秒止まるまで待つ。画面が後から取りに行く通信も数えるため。ただし最大 30 秒で打ち切り、その時点の値で測って、注記に「通信が止まらなかった」と書く（定期的に通信する画面で、計測が終わらなくなるため）
 - 時間の値は 3 回の中央値を、通信の本数と順・コンソールは 1 回目を使う。1 回目と 2 回目以降で差が大きければ、キャッシュの効き方として控える
 
 ## 測るもの
@@ -53,7 +53,6 @@
 | CLS | 0.1 以下 | 0.25 超 | [web.dev: CLS](https://web.dev/articles/cls) |
 | FCP | 1.8 秒以下 | 3.0 秒超 | [web.dev: FCP](https://web.dev/articles/fcp) |
 | TTFB | 0.8 秒以下 | 1.8 秒超 | [web.dev: TTFB](https://web.dev/articles/ttfb) |
-| INP | 200 ms 以下 | 500 ms 超 | [web.dev: INP](https://web.dev/articles/inp)。操作が要るため、手元で `steps` を行ったときだけ |
 | DOM の要素数 | 約 800 以下 | 約 1,400 超 | [Avoid an excessive DOM size](https://developer.chrome.com/docs/lighthouse/performance/dom-size) |
 | 通信の合計 | 1,600 KiB 未満 | 5,000 KiB 超 | [Avoid enormous network payloads](https://developer.chrome.com/docs/lighthouse/performance/total-byte-weight) |
 | 長いタスク | 50 ms を超えるタスクが無い | — | [MDN: PerformanceLongTaskTiming](https://developer.mozilla.org/en-US/docs/Web/API/PerformanceLongTaskTiming) |
@@ -86,7 +85,7 @@
 | 圧縮 | 文字の応答で、`encodedBodySize` と `decodedBodySize` が同じで 1 KiB を超える | サーバー・配信の圧縮の設定 | low |
 | 描画を止める | `renderBlockingStatus` が `blocking` の CSS・スクリプト | 読み込み方（`async`・`defer`・分割） | low |
 | キャッシュ | 2 回目以降も、同じ通信が同じ大きさ・時間で流れる | キャッシュと再検証の設定 | low |
-| 遅い | 所要時間の長い通信の上位 5 件 | その通信の処理（クエリ・外部 API の呼び出し） | 上の「基準と重大度」に従う |
+| 遅い | 所要時間の長い通信の上位 5 件 | その通信の処理（クエリ・外部 API の呼び出し） | 要件に通信の時間の数値があれば、超えたものを high。無ければ、通信の時間だけでは指摘にせず、LCP・TTFB が不良のときの原因の候補として添える |
 
 開発サーバーでの重複は、Strict Mode の二重の呼び出しのことがあるため、要確認にする。
 
@@ -97,7 +96,7 @@
 - Lighthouse の点数、Coverage（使われていない JS・CSS の量）、ヒープのスナップショット
 - 回線や CPU を遅くした計測、同時アクセスなどの負荷
 - サーバーの内部の処理時間の内訳
-- 操作をしていないページの INP
+- INP（操作への反応の遅さ）。操作を測る手順を持たないため
 - 別オリジンで、`Timing-Allow-Origin` や CORS が無く 0 になる値
 
 アクセシビリティと SEO は、code-audit の観点の外のため測らない。

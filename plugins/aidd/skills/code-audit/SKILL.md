@@ -90,7 +90,7 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 
 ### 7. ブラウザで確かめる
 
-`--url` があり、手順 5 でブラウザなしを選ばず、戻り値に `stopped` も無ければ、`browser-check.md` に従い、戻り値の `browserChecks` を確かめ、`pages` を `browser-metrics.md` で測って、レポートに書き足す。ほかは手順 8 へ進む。
+`--url` があり、手順 5 でブラウザなしを選ばず、戻り値に `stopped` が無く、`file` のレポートがあれば、`browser-check.md` に従い、戻り値の `browserChecks` を確かめ、`pages` を `browser-metrics.md` で測って、レポートに書き足す。ほかは手順 8 へ進む。`file` が無いときは、書き足す先が無いため、ブラウザで確かめていないことを手順 8 で伝える。
 
 ### 8. 報告する
 
