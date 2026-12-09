@@ -6,7 +6,7 @@
 
 | スキル | 使う操作 | `init-repo` でそろえること |
 | --- | --- | --- |
-| `aidd` の `commit`・`docs-sync`・`issue-pr-sync`・`issue-start`・`pr-create`・`ai-report`・`pr-review`・`harness-audit` | `tmp/<ブランチ名>/`・`tmp.md` への書き込み | `.gitignore` に `tmp/` と `tmp.md` を入れる |
+| `aidd` の `commit`・`docs-sync`・`issue-pr-sync`・`issue-start`・`pr-create`・`ai-report`・`pr-review`・`harness-audit`・`code-audit` | `tmp/<ブランチ名>/`・`tmp.md` への書き込み | `.gitignore` に `tmp/` と `tmp.md` を入れる |
 | `config:plugin-feedback` | `.claude/settings.local.json` の `env` に 1 キーを足す | deny にこのファイルの `Edit` を入れない。`.gitignore` には入れる |
 | `config:plugin-feedback` | `gh issue create`・`gh issue comment` | deny に入れない |
 | `aidd:issue-start` | `gh issue develop`・`gh issue edit`・`gh issue comment` | deny に入れない |

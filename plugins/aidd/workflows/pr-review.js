@@ -497,7 +497,7 @@ log(
 
 // 4. Report: 直す箇所を high / medium / low に分け、直す順の推奨アクションを添えて tmp へ保存する。PR へは投稿しない。
 //    読み手が見るのは直す箇所と直す順だけのため、要約・良かった点・総合評価・判定は出さない。
-//    構成と書き方の正典は aidd の references/report-format.md（docs-sync・harness-audit と共通）。
+//    構成と書き方の正典は aidd の references/report-format.md（docs-sync・harness-audit・code-audit と共通）。
 //    workflow からはファイルを読めないため、下のテンプレートと整形ルールに写して持つ。正典を変えたら、ここもそろえて直す。
 //    workflow スクリプト内では時刻取得が禁止（Date.now/new Date は throw）のため、
 //    ブランチ名とタイムスタンプの算出・パス組み立てはエージェントに Bash で行わせる。
