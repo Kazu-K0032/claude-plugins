@@ -1,5 +1,5 @@
 export const meta = {
-  // コードからシステム全体を把握し、起こりうるケースを洗い出して、バグ・考慮漏れ・不要なコード・非効率・コメントと実装の食い違いを
+  // コードからシステム全体を把握し、起こりうるケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを
   // 敵対的に検証する workflow。harness-audit（設計思想・規約への適合）と claude-security（脆弱性）が扱わない、
   // システムそのものの品質を見る。
   //
@@ -10,7 +10,7 @@ export const meta = {
   // コードやテストは実行しない。出力は tmp/<branch>/code-audit_<timestamp>.md のみ。修正は行わない。
   name: 'code-audit-run',
   description:
-    'コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・不要なコード・非効率・コメントと実装の食い違いの候補を束ごとに出し、1 件ずつ敵対的に検証して tmp/<branch>/code-audit_<timestamp>.md に書く。範囲は全体・差分・パス（ディレクトリかファイル）。費用が大きいため直接は呼ばず、見込みを示して確認を取る /aidd:code-audit から呼ぶ（args で { files, viewpoints, scope, confirmed: true } を渡す）',
+    'コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いの候補を束ごとに出し、1 件ずつ敵対的に検証して tmp/<branch>/code-audit_<timestamp>.md に書く。範囲は全体・差分・パス（ディレクトリかファイル）。費用が大きいため直接は呼ばず、見込みを示して確認を取る /aidd:code-audit から呼ぶ（args で { files, viewpoints, scope, confirmed: true } を渡す）',
   // phases の model は進み具合の表示に使う。下の MODELS とそろえる（meta は純粋なリテラルのため、定数を参照できない）
   phases: [
     { title: 'Map', detail: '入口・モジュールの境界・データの流れ・外部との入出力・状態・前提をまとめ、機能の一覧を作る', model: 'opus' },
@@ -61,7 +61,17 @@ const AGENT_LIMIT = 1000
 const AGENT_PLAN_LIMIT = 900
 
 // 観点の識別子と、レポートに書く日本語名
-const VIEWPOINTS = { bug: 'バグ', gap: '考慮漏れ', dead: '不要なコード', perf: '非効率', comment: 'コメントと実装の食い違い' }
+const VIEWPOINTS = {
+  bug: 'バグ',
+  gap: '考慮漏れ',
+  spec: '仕様や構成との食い違い',
+  dead: '不要なコード',
+  perf: '非効率',
+  design: '設計の整理',
+  comment: 'コメントと実装の食い違い',
+}
+// 根拠の種類。仕様（文書・ADR・テスト）か、文書に無い一般的な考慮か
+const BASIS = { spec: '仕様', general: '一般的な考慮' }
 
 // --- スキーマ定義（agent の構造化出力を強制する） ---
 
@@ -69,9 +79,11 @@ const VIEWPOINTS = { bug: 'バグ', gap: '考慮漏れ', dead: '不要なコー�
 const MAP_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'entrypoints', 'modules', 'externalIO', 'state', 'intentSources', 'features'],
+  required: ['summary', 'stack', 'architecture', 'entrypoints', 'modules', 'externalIO', 'state', 'intentSources', 'features'],
   properties: {
     summary: { type: 'string', description: 'システムが何をするかの要約（2〜3 文）' },
+    stack: { type: 'array', items: { type: 'string' }, description: '使っている技術（言語・フレームワーク・DB・主なライブラリと、分かれば版）' },
+    architecture: { type: 'string', description: '構成の文書（docs/architecture/ など）の要点（構成要素・依存の向き・リクエストの経路・環境ごとの違い）と、実装との対応。文書が無ければ「構成の文書なし」' },
     entrypoints: {
       type: 'array',
       description: '入口（ルート・CLI・トリガー・ジョブ・フックなど）',
@@ -115,7 +127,7 @@ const MAP_SCHEMA = {
           name: { type: 'string' },
           files: { type: 'array', items: { type: 'string' }, description: 'この機能を実装している、範囲のコードのパス' },
           invariants: { type: 'array', items: { type: 'string' }, description: 'この機能が前提にしていること（不変条件）' },
-          intent: { type: 'string', description: '意図した振る舞いと、その出典（文書・テストのパス）。出典が無ければ「出典なし」' },
+          intent: { type: 'string', description: '意図した振る舞いと、その出典（文書・テストのパスと、機能要件・非機能要件の番号）。出典が無ければ「出典なし」' },
         },
       },
     },
@@ -150,7 +162,7 @@ const CASES_SCHEMA = {
 const CANDIDATE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['line', 'viewpoint', 'caseId', 'problem', 'condition', 'effect', 'evidence'],
+  required: ['line', 'viewpoint', 'caseId', 'problem', 'condition', 'effect', 'evidence', 'basis', 'source'],
   properties: {
     line: { type: 'string', description: '行番号（範囲なら 10-20）' },
     viewpoint: { type: 'string', enum: Object.keys(VIEWPOINTS) },
@@ -159,6 +171,8 @@ const CANDIDATE_SCHEMA = {
     condition: { type: 'string', description: '起きる条件（入力と状態）' },
     effect: { type: 'string', description: '何が起きるか' },
     evidence: { type: 'string', description: '根拠（たどったファイル:行。不要なコードは Grep で参照が見つからなかったこと）' },
+    basis: { type: 'string', enum: Object.keys(BASIS), description: '仕様（文書・ADR・テスト）に基づくなら spec、文書に無い一般的な考慮なら general' },
+    source: { type: 'string', description: 'spec なら文書のパスと見出し・要件の番号、general なら基づく公式の推奨か広く知られた慣行' },
   },
 }
 const INSPECT_SCHEMA = {
@@ -350,7 +364,9 @@ const map = await agent(
     '- modules: 主なモジュールと、その境界・役割',
     '- externalIO: 外部との入出力（DB・外部 API・ファイル・環境変数・ネットワーク）',
     '- state: 持つ状態（キャッシュ・セッション・グローバル変数・永続化）',
-    '- intentSources: 意図した振る舞いとして読んだもの。`docs/specs/`・ADR・README・テストの期待値を探して読む',
+    '- stack: 使っている技術。package.json などの依存の定義と、設定ファイルから確かめる',
+    '- architecture: `docs/architecture/` などの構成の文書の要点と、実装のどこが構成要素に当たるか。依存の向きとリクエストの経路が文書と違えば、そのことも書く',
+    '- intentSources: 意図した振る舞いとして読んだもの。`docs/specs/`（機能要件・非機能要件）・`docs/architecture/`・ADR・README・`.claude/rules/`・`docs/strategies/`・テストの期待値を探して読む',
     '- features: 機能の一覧。範囲のコードのどのファイルも、どれかの機能に入れる。invariants には、その機能が前提にしていること（入力の形・呼ぶ順序・一意性など）を書く。intent には、意図した振る舞いと出典を書く',
     '',
     '推測で入口や機能を作らない。読んで確かめたものだけを書く。ファイルの修正はしない。コードやテストは実行しない。',
@@ -379,8 +395,9 @@ const casesOut = await agent(
     JSON.stringify({ ...map, features }),
     '',
     '【列挙の仕方】',
-    '- 機能ごとに、観点（bug=バグ, gap=考慮漏れ, dead=不要なコード, perf=非効率, comment=コメントと実装の食い違い）の表の例から、その機能に当てはまるケースを挙げる。当てはまらない観点は挙げない',
-    '- 機能の invariants と intent を崩す入力・状態を、優先して挙げる。intent にあるのに実装に無さそうな分岐も gap として挙げる',
+    '- 機能ごとに、観点（bug=バグ, gap=考慮漏れ, spec=仕様や構成との食い違い, dead=不要なコード, perf=非効率, design=設計の整理, comment=コメントと実装の食い違い）の表の例から、その機能に当てはまるケースを挙げる。当てはまらない観点は挙げない',
+    '- 機能の invariants と intent を崩す入力・状態を、優先して挙げる。intent にあるのに実装に無さそうな分岐と、非機能要件・構成の文書に合わない作りは spec として挙げる',
+    '- 文書に無くても、stack の技術で一般的に考慮すべきこと（失敗の見え方・読み込みとメモリの効率・処理の置き場所の使い分けなど）は、その機能に当てはまればケースにする。リポジトリの決まり（.claude/rules/・docs/strategies/・ADR）が別の作り方を決めていれば、そちらに合わせる',
     '- case には、どんな入力・状態のときに、何を確かめるかを 1 文で書く（例: 一覧が空のとき、先頭の要素を読んで落ちないか）',
     '- files には、そのケースを確かめるコードのパスを、機能の files から選んで入れる。機能全体に当たるなら空配列にする',
     '- 必要なら Read でコードを確かめてよい。ファイルの修正はしない',
@@ -434,7 +451,9 @@ const perBatch = await pipeline(
         '- ケースごとに、そのケースが起きる入力・状態で、コードが正しく動くかを読む。呼び出し元・呼び出し先は Grep / Read でたどる',
         '- dead（不要なコード）は、関数名・export 名・ファイル名で、リポジトリ全体を Grep し、参照が無いことを確かめてから挙げる',
         '- comment（コメントと実装の食い違い）は、コメント・docstring が書く挙動（回数・上限・既定値・戻り値・例外など）を、実装の実際の挙動と比べて挙げる。コメントとほかの文書の食い違いは挙げない',
-        '- 疑いが強ければ、確証が無くても挙げてよい（後段で 1 件ずつ検証する）。観点に無い一般論（命名・書き方の好み）では挙げない',
+        '- basis と source を必ず書く。文書に無い一般的な考慮（basis=general）は、その技術の公式の推奨か広く知られた慣行に基づかせ、source に書く。condition と effect には、その操作・入力・データの量のとき、利用者・運用者・サーバーに何が起きるかを書く',
+        '- リポジトリの決まり（.claude/rules/・docs/strategies/・ADR）が意図して選んだ作りは挙げない',
+        '- 疑いが強ければ、確証が無くても挙げてよい（後段で 1 件ずつ検証する）。具体的な場面を示せない「〜すべき」だけの指摘と、命名・書き方の好みでは挙げない',
         '- line・condition・effect・evidence は、後段が同じ箇所を開けるよう具体的に書く',
         '- ファイルの修正はしない。コードやテストは実行しない',
       ].join('\n'),
@@ -477,14 +496,18 @@ const perBatch = await pipeline(
             '3. 既存のガード（入力の検証・型・例外処理・リトライ）、テスト、仕様（docs・ADR・README）が、その条件を防いでいないかを確かめる。',
             '4. dead（不要なコード）は、リポジトリ全体を Grep して参照が無いかを確かめる。文字列でのディスパッチ・リフレクション・フレームワークの規約による自動読み込みで使われうるなら、isReal=true・needsCheck=true・severity=low にする。',
             '5. comment（コメントと実装の食い違い）は、コメントが書く挙動と実装の挙動を比べ、どちらが正しいかを仕様・テスト・呼び出し元から判断する。fix には、直す側（コメントか実装か）を書く。',
+            '6. basis=spec は、source の文書を Read し、原文で要件・構成・決定を確かめる。basis=general は、source の推奨・慣行が、この技術と版に本当に当てはまるかを確かめる。',
+            '7. リポジトリの決まり（.claude/rules/・docs/strategies/・ADR）を Grep し、意図して選んだ作りでないかを確かめる。',
             '',
             '誤検出として落とすもの:',
             '- 呼び出し元が、候補の条件の入力を渡さない（届く経路が無い）もの',
             '- 既存のガード・テスト・仕様で防がれているもの',
             '- 仕様で意図した振る舞いと書かれているもの',
-            '- 観点に無い一般論（「〜すべき」だけ）を根拠にしたもの',
+            '- 具体的な場面（その操作・入力・データの量のとき、何が起きるか）を示せない「〜すべき」だけのもの',
+            '- リポジトリの決まりが意図して選んだ作り',
+            '- basis=general で、source の推奨・慣行がこの技術・版に当てはまらないもの',
             '',
-            'severity は影響度（high=データの破損・誤った結果・止まる処理, medium=特定の条件でだけ起きる不具合・保守を難しくするもの, low=軽微・要確認）で付ける。',
+            'severity は影響度（high=データの破損・誤った結果・止まる処理・要件を満たさない作り, medium=特定の条件でだけ起きる不具合・性能の劣化・保守を難しくするもの, low=軽微・要確認）で付ける。',
             'path には、たどった経路を ファイル:行 の並びで書く。reason には、確定・落とした理由を、見たガード・テスト・仕様とともに書く。fix には直し方を 1〜2 文で書く。',
             'ファイルの修正はしない。コードやテストは実行しない。',
           ].join('\n'),
@@ -546,6 +569,8 @@ const report = await agent(
     `- 検査したコードのファイル数: ${codeFiles.length - notInspected}（範囲のコード ${codeFiles.length} 件）`,
     `- 意図した振る舞いとして読んだ文書: 範囲の文書 ${docFiles.length} 件と、地図の段が読んだ ${(map.intentSources || []).length} 件`,
     `- システムの要約: ${map.summary || '（なし）'}`,
+    `- 使っている技術: ${(map.stack || []).length ? map.stack.join('、') : '見つからなかった'}`,
+    `- 構成の文書との対応: ${map.architecture || '（なし）'}`,
     `- 入口: ${entryNames.length ? entryNames.join('、') : '見つからなかった'}`,
     `- 主なモジュール: ${moduleNames.length ? moduleNames.join('、') : '見つからなかった'}`,
     `- 洗い出したケース: ${cases.length} 件（機能 ${features.length} 件。${Object.entries(VIEWPOINTS).map(([k, n]) => `${n} ${cases.filter((c) => c.viewpoint === k).length}`).join('・')}）`,
@@ -561,14 +586,14 @@ const report = await agent(
     `- 検証できなかった候補のファイル: ${failedFiles.length ? failedFiles.join('、') : 'なし'}`,
     `- 検査できなかったファイル: ${notInspectedFiles.length ? notInspectedFiles.join('、') : 'なし'}`,
     '',
-    '確定指摘（JSON）。viewpoint は bug=バグ、gap=考慮漏れ、dead=不要なコード、perf=非効率、comment=コメントと実装の食い違い。needsCheck=true は「要確認」:',
+    '確定指摘（JSON）。viewpoint は bug=バグ、gap=考慮漏れ、spec=仕様や構成との食い違い、dead=不要なコード、perf=非効率、design=設計の整理、comment=コメントと実装の食い違い。basis は spec=仕様、general=一般的な考慮。needsCheck=true は「要確認」:',
     JSON.stringify(confirmed),
     '',
     '【レポート本文の要件】',
     '- 先頭に「# code-audit 実行結果」の H1 を置く。',
-    `- その直下に、次の冒頭の文をそのまま書く: 「本ドキュメントは、code-audit によって、バグ・考慮漏れ・不要なコード・非効率・コメントと実装の食い違いの観点から、${codeFiles.length} 件のコードに問題が無いかチェックし結果をレポートしたものです。」`,
+    `- その直下に、次の冒頭の文をそのまま書く: 「本ドキュメントは、code-audit によって、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いの観点から、${codeFiles.length} 件のコードに問題が無いかチェックし結果をレポートしたものです。」`,
     '- 冒頭の文の直後に、引用（>）の注記を書く（何を見て何を見ていないかを明示する）。',
-    '  - 「システムの地図：…」（上のシステムの要約・入口・主なモジュールを短くまとめる）',
+    '  - 「システムの地図：…」（上のシステムの要約・使っている技術・入口・主なモジュールを短くまとめる。構成の文書との対応も 1 文で添える）',
     '  - 「洗い出したケース：…件」（観点ごとの内訳も書く。ケースが当たらなかったファイルが 0 でなければ、その件数も添える）',
     '  - 「候補：…件。検証で落とした候補：…件」',
     '  - 「範囲：…」（上の「範囲」をそのまま書く）',
@@ -580,7 +605,7 @@ const report = await agent(
     '  - 「検査できなかったファイル：…」「検証できなかった候補のファイル：…」（上の同じ名前の項目のパスを、省かずにすべてコードスパンで並べる。「なし」なら、その行は書かない）',
     '  - 「扱わないもの：脆弱性は claude-security、設計思想・規約への適合は harness-audit、リンク切れ・書式は Lint の担当。コードやテストは実行していない」',
     '- 注記の後に、次の見出しをこの順で置く: 「## high」「## medium」「## low」「## 推奨アクション」。severity ごとに指摘を分ける。',
-    '- 各指摘は「問題（problem）/ 起きる条件（condition。入力と状態）/ 根拠（file:line と、たどった経路 path）/ 直し方（fix）」を含め、観点の分類を日本語名で添える。needsCheck=true の指摘は、先頭に「要確認」と書き、動的な呼び出しで使われうるため参照を人が確かめると添える。',
+    '- 各指摘は「問題（problem）/ 起きる条件（condition。入力と状態）/ 根拠（file:line と、たどった経路 path。basis の日本語名と source）/ 直し方（fix）」を含め、観点の分類を日本語名で添える。needsCheck=true の指摘は、先頭に「要確認」と書き、動的な呼び出しで使われうるため参照を人が確かめると添える。',
     '- 指摘が無い見出しには「なし」と 1 行書く。確定指摘が 0 件なら、4 つの見出しとも「なし」にする。',
     '- 推奨アクションは、直す順に番号を付けて 1 行ずつ書く。最大 5 件。high の指摘から先に並べ、対象ファイルと、何を直すかを書く。同じ原因の指摘は 1 項目にまとめる。要確認の指摘は「参照を確かめてから消す」と書く。',
     '- 要約・総合評価・判定は書かない。',
