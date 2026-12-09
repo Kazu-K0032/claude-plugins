@@ -17,6 +17,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | `/aidd:ai-report` | セッションログを分析し、利用状況・トークンコスト・改善点をレポート化 |
 | `/aidd:docs-sync` | ブランチ差分にドキュメントが追従しているかを点検 |
 | `/aidd:harness-audit` | リポジトリが、このマーケットプレイスの設計思想と規約に合うかを、全体・差分・パスから範囲を選んで監査する。全体は init-repo からの作り直しの後や統合ブランチへのマージ前に、差分は PR の前に使う。実行前に、トークンを多く使うことと、件数・エージェント数の見込みを示して聞く |
+| `/aidd:code-audit` | コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを、全体・差分・パスから範囲を選んで監査する。各候補を敵対的に検証し、コードやテストは実行しない。`--url` を付けると、動いているサーバーを Claude in Chrome で開いて指摘を確かめ、通信・表示の速さ（LCP・CLS など）・メモリ・コンソールを測って、要件の数値か一般的な基準（Core Web Vitals など）と比べる（手元の外は読むだけ）。実行前に、件数・エージェント数の見込みを示して聞く |
 
 同梱エージェント。
 
@@ -30,6 +31,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | --- | --- |
 | `pr-review` | PR を 6 観点で並列レビューし、指摘ごとに敵対的検証して、直す箇所を high・medium・low に分け、推奨アクションを添えて出力 |
 | `harness-audit-run` | `/aidd:harness-audit` の本体。設計思想・規約への適合、土台の仕組みの欠け、ファイル間の値の矛盾・重複記述・参照方向違反を監査する。対象の一覧・設計思想の要約・範囲（`scope`）・確認の印（`confirmed`）を `args` で受け取るため、スキルから呼ぶ。確認の印が無い呼び出しは走らない |
+| `code-audit-run` | `/aidd:code-audit` の本体。地図・ケースの洗い出し・検査・1 件ずつの敵対的な検証・レポートの段で動く。対象の一覧・観点（`viewpoints`）・範囲（`scope`）・確認の印（`confirmed`）を `args` で受け取るため、スキルから呼ぶ。確認の印が無い呼び出しは走らない |
 
 同梱フック。
 
@@ -37,7 +39,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | --- | --- |
 | SessionStart（`commit-draft.js`） | 会話の冒頭で、コミットできる状態になるたびに `tmp.md` へ下書きを書く手順（`skills/commit/checkpoint-draft.md`）の場所を Claude に知らせる。環境変数 `AIDD_COMMIT_DRAFT=off` で止める |
 
-収録は上記 9 スキル。WordPress / AWS 固有の Skillは案件リポジトリのローカルに残し、このプラグインには含めない。リポジトリへ規約一式を導入する `init-repo` は [project](../project/README.md) プラグインへ移した（`/project:init-repo`）。
+収録は上記 10 スキル。WordPress / AWS 固有の Skillは案件リポジトリのローカルに残し、このプラグインには含めない。リポジトリへ規約一式を導入する `init-repo` は [project](../project/README.md) プラグインへ移した（`/project:init-repo`）。
 
 ## 導入
 
@@ -54,17 +56,18 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | 道具 | 使うスキル | 無いとき |
 | --- | --- | --- |
 | Bash ツール（Windows では Git Bash） | すべて（`date`・ヒアドキュメントなど） | 動かない。PowerShell だけの環境は対象外 |
-| `gh`（GitHub CLI。ログイン済み） | `issue-start`・`issue-pr-sync`・`pr-create`・`pr-review`・`docs-sync`・`harness-audit` | Issue・PR を読めない |
+| `gh`（GitHub CLI。ログイン済み） | `issue-start`・`issue-pr-sync`・`pr-create`・`pr-review`・`docs-sync`・`harness-audit`・`code-audit` | Issue・PR を読めない |
 | Node.js | `issue-start`・`issue-pr-sync`・`pr-create`・SessionStart フック | 本文の文字数を数えずに進む。フックは何もせず、下書きは `/aidd:commit` を打った会話でだけ続く |
 | Python 3.9 以上 | `ai-report` | 集計できない |
+| Claude in Chrome | `code-audit` の `--url` | 実行の前に分かる。直してやり直す・ブラウザなしで続ける・範囲を選び直す・中止から選ぶ |
 | bash 4.4 以上・perl・awk | `docs-sync`（`issue-start` の点検も） | 足りないと止まる。macOS 標準の bash 3.2 も止まる |
 | `sh` | `commit`（`issue-start` も） | シンボリックリンクを確かめられず止まる |
 
 下書きとレポートは `tmp/` と `tmp.md` に書く。`.gitignore` に入れなくても動くが、入れるとコミットに混ざらない。`init-repo` は入れて配る。
 
-同梱の Workflow（`pr-review` など）は、Claude Code の動的ワークフロー（dynamic workflows）で動く。切れていると `/` の候補に出ず、`/aidd:harness-audit` も監査の前に止まる。出ないときは、`/config` の「Dynamic workflows」の行をオンにする。Pro では初期設定でオフのため。ほかに止まる設定は、[harness-audit の errors.md](skills/harness-audit/errors.md) の「Workflow が使えないとき」にある。Ref: [Orchestrate subagents at scale with dynamic workflows](https://code.claude.com/docs/en/workflows)
+同梱の Workflow（`pr-review` など）は、Claude Code の動的ワークフロー（dynamic workflows）で動く。切れていると `/` の候補に出ず、`/aidd:harness-audit`・`/aidd:code-audit` も監査の前に止まる。出ないときは、`/config` の「Dynamic workflows」の行をオンにする。Pro では初期設定でオフのため。ほかに止まる設定は、[workflow-unavailable.md](references/workflow-unavailable.md) にある。Ref: [Orchestrate subagents at scale with dynamic workflows](https://code.claude.com/docs/en/workflows)
 
-`pr-review` は、モデルと effort を段ごとに固定せず、呼んだセッションのものを引き継ぐ。使った設定は、開始時のログ・レポートの注記・戻り値に出る。どの設定で見た結果かを確かめられるようにするため。`harness-audit-run` は段ごとに固定する（「ハーネス監査は、設計思想を物差しにし、実行前に見込みを示す」の「モデル」）。
+`pr-review` は、モデルと effort を段ごとに固定せず、呼んだセッションのものを引き継ぐ。使った設定は、開始時のログ・レポートの注記・戻り値に出る。どの設定で見た結果かを確かめられるようにするため。`harness-audit-run`・`code-audit-run` は段ごとに固定する（「ハーネス監査は、設計思想を物差しにし、実行前に見込みを示す」の「モデル」）。
 
 ## ディレクトリ構成
 
@@ -83,7 +86,8 @@ aidd/
 │   └── research.md
 ├── workflows/           # 複数エージェントを束ねるスクリプト
 │   ├── pr-review.js
-│   └── harness-audit-run.js
+│   ├── harness-audit-run.js
+│   └── code-audit-run.js
 ├── hooks/               # SessionStart フック
 │   ├── hooks.json       # SessionStart で commit-draft.js を実行する（Node.js が無ければ何もしない）
 │   ├── commit-draft.js  # 下書きの手順の場所と、初回だけのお知らせを出す（AIDD_COMMIT_DRAFT=off なら出さない）
@@ -95,7 +99,9 @@ aidd/
     ├── base-branch.md   # マージ先（比べるブランチ）の決め方
     ├── pr-template.md   # PR テンプレートの探し方と、規約が求める節（pr-create・issue-pr-sync）
     ├── repo-rules.md    # リポジトリの決まりの探し方（同梱の規約より優先する）
-    ├── report-format.md # 点検レポート（docs-sync・pr-review・harness-audit）の構成
+    ├── report-format.md # 点検レポート（docs-sync・pr-review・harness-audit・code-audit）の構成
+    ├── audit-scope.md   # 監査の範囲の決め方と対象の列挙（harness-audit・code-audit）
+    ├── workflow-unavailable.md # Workflow が使えないときの案内（harness-audit・code-audit）
     ├── markdown.md      # markdownlint 準拠の書式
     ├── document.md      # SSOT・文体・構造
     ├── plain-language.md # 平易化の技法
@@ -193,9 +199,9 @@ GitHub に書き込むのは次の 2 つ。どこまで Claude に任せるか�
 
 ワークフロー（`.js`）にはこの README を読ませにくい。そのため、各スキル・ワークフローにも同じ 1 文を書いている。規約を変えるときは、次の箇所もそろえて直す。
 
-- `skills/` の `ai-report`・`commit`・`docs-sync`・`harness-audit`・`issue-pr-sync`・`issue-start`・`pr-create` の `SKILL.md`
+- `skills/` の `ai-report`・`code-audit`・`commit`・`docs-sync`・`harness-audit`・`issue-pr-sync`・`issue-start`・`pr-create` の `SKILL.md`
 - `skills/ai-report/scripts/analyze.py` の `out_dir()`
-- `workflows/` の `pr-review.js`・`harness-audit-run.js`
+- `workflows/` の `pr-review.js`・`harness-audit-run.js`・`code-audit-run.js`
 - `project` の `init-repo` が配る `.claude/rules/tmp-output.md`（このリポジトリの `.claude/rules/tmp-output.md` と組）。サブディレクトリに書くスキルを増やす・改名するときも直す
 
 ### `tmp/` の除外が無くても書き、利用者に伝える
@@ -234,12 +240,13 @@ Ref: [Extend Claude with skills](https://code.claude.com/docs/en/skills)・[Hook
 
 ### 点検レポートは同じ構成にする
 
-`docs-sync`・`pr-review`・`harness-audit` のレポートは、同じ見出しの構成にする。3 つを同じ順で読めるようにするため。正典は `references/report-format.md`。ワークフローはファイルを読めないため、プロンプトに写しを持つ。決まりを変えるときは、次の箇所もそろえて直す。
+`docs-sync`・`pr-review`・`harness-audit`・`code-audit` のレポートは、同じ見出しの構成にする。4 つを同じ順で読めるようにするため。正典は `references/report-format.md`。ワークフローはファイルを読めないため、プロンプトに写しを持つ。決まりを変えるときは、次の箇所もそろえて直す。
 
 - `references/report-format.md`
 - `skills/docs-sync/output-template.md`
 - `workflows/pr-review.js` の Report の段
 - `workflows/harness-audit-run.js` の Report の段
+- `workflows/code-audit-run.js` の Report の段
 
 ### 出力先のパスは、前後を区切って伝える
 
@@ -247,7 +254,7 @@ Ref: [Extend Claude with skills](https://code.claude.com/docs/en/skills)・[Hook
 
 ワークフローにはこの README を読ませにくい。そのため、各スキル・ワークフローにも同じ 1 文を書いている。規約を変えるときは、次の箇所もそろえて直す。
 
-- `skills/` の `ai-report`・`docs-sync`・`harness-audit`・`pr-create` の `SKILL.md`
+- `skills/` の `ai-report`・`code-audit`・`docs-sync`・`harness-audit`・`pr-create` の `SKILL.md`
 - `skills/issue-pr-sync/result-format.md`・`skills/issue-start/result-template.md`
 - `workflows/pr-review.js` の戻り値
 
@@ -263,3 +270,19 @@ Ref: [Extend Claude with skills](https://code.claude.com/docs/en/skills)・[Hook
 - モデル：`workflows/harness-audit-run.js` の `MODELS` で段ごとに固定する。呼ぶ人のモデルで費用が変わらないようにするため。判断の段は opus にし、質を落とさない（[V1](../../docs/values/v01-quality-over-speed.md)）。数の多い検査は sonnet にし、誤検出は検証の段で落とす。使うモデルと effort は、見込み・開始時のログ・レポートの注記・最後の報告に出す。どの設定で見た結果かを、読み手が確かめられるようにするため
 - 束ねる：エージェントは 1 体ごとに共通の前提を読むため、体数がそのまま費用になる。小さいファイルは束ねて 1 体で検査する（`BATCH`）
 - 2 段の突合：1 体が読む事実が多すぎると取りこぼすため、件数が多いときは、ディレクトリの群ごとに突き合わせてから全体で突き合わせる（`DETECT_GROUP`）
+
+### コード監査は、地図とケースを先に作り、静的に読んで検証する
+
+`code-audit` は、システムそのもののバグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを見る。脆弱性は claude-security が、設計思想・規約への適合は `harness-audit` が見るため、扱わない。組み込みの `/code-review` は差分の正確性を見るもので、仕様と実装を突き合わせ、ケースを洗い出してから全体を調べる流れは持たない。
+
+- 流れ：Map（入口・モジュール・データの流れ・状態・前提の地図）→ Cases（機能ごとのケース）→ Inspect（束ごとにケースを当てる）→ Verify（候補を 1 件ずつ敵対的に検証）→ Report の順に動く。ケースを先に作るのは、ファイルを読むだけでは、何を確かめるべきかが決まらないため
+- 静的な読解が本体：Workflow はコードやテストを実行しない。実行には環境と副作用が伴い、許可の線引き（[P1](../../docs/policies/p01-operation-boundary.md)）が広がるため
+- ブラウザでの確認：`--url` を付けると、Workflow の後にスキルが Claude in Chrome でサーバーを開き、指摘を確かめてレポートに書き足す。手元（`localhost` など）では操作もするが、手元の外（ステージング・本番）では開いて読むだけにする。本番で送信・削除すると、共有・本番の DB に書き込み、P1 の禁止に当たるため。ログインは人が行い、Claude はブラウザの保存領域を読まない。ブラウザは 1 つしか無く、並行して動くエージェントでは操作がぶつかるため、Workflow には入れない
+- 通信と画面の計測：`--url` のとき、画面のルートを 3 回ずつ開き、通信・表示の速さ・表示のずれ・長いタスク・DOM の要素数・画像の大きさ・メモリ・コンソールを測る（`skills/code-audit/browser-metrics.md`）。基準は、要件の数値を先に使い（超えたら high）、無ければ web.dev と Lighthouse の公開している基準を使う（不良を超えたら medium）。1 台・1 回の実験室の値のため、一般的な基準では high にしない。通信の問題とコンソールのエラーは、コードで原因を確かめたものだけを指摘にする。Lighthouse の点数・Coverage・ヒープのスナップショット・負荷は、Claude in Chrome では測れないため、注記に書く。ログのファイルは受け取らない。ログには秘密や個人の情報が入りうるうえ、通信の記録で、要らない通信と遅い通信を探せるため
+- 文書は検査しない：`.md` などの文書は、意図した振る舞いとして Map の段に渡す（`DOC_EXT`）。仕様と実装を突き合わせる根拠にするため
+- 観点の正典：`skills/code-audit/viewpoints.md`。スキルが本文を `args.viewpoints` で渡し、ワークフローは写しを持たない
+- 不要なコード：動的な呼び出し（文字列でのディスパッチ・リフレクション・規約による自動読み込み）で使われうるものは、確定にせず low の「要確認」にする。静的には言い切れないため
+- 仕様や構成との食い違い：Map の段が `docs/specs/`（機能要件・非機能要件）と `docs/architecture/`（構成要素・依存の向き・リクエストの経路）を読み、実装と突き合わせる。そのため、先に `harness-audit` で文書の食い違いを直してから動かすと、誤った仕様を前提にせずに済む
+- 一般的な考慮：文書に無い考慮（失敗の見え方・読み込みとメモリの効率・処理の置き場所の使い分けなど）も見る。ただし、使っている技術の公式の推奨か広く知られた慣行に基づき、具体的な場面（その操作・入力・データの量のとき何が起きるか）を示せるものだけにする。指摘には、根拠が仕様か一般的な考慮かを書く。リポジトリの決まりが別の作り方を決めていれば、そちらに従う（[P6](../../docs/policies/p06-common-template.md) の「同梱の決まりは既定」）
+- コメントと実装の食い違い：コメントが書く挙動と、実装の挙動を比べる。処理の中身を読む段を持つのは `code-audit` のため。コメントと README などほかの文書の値の食い違いは、ファイルをまたぐ突合を持つ `harness-audit` の「値の矛盾」が見る
+- 範囲・見込みの確認・モデルの固定・束ね方は、`harness-audit` と同じ考え方にする。範囲の決め方は `references/audit-scope.md` を 2 つのスキルで共有する。検証は候補ごとに 1 体のため、体数の上限の枠を超えた候補は検証せず、件数をレポートに書く

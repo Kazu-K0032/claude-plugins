@@ -18,16 +18,17 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 | ファイル | いつ読むか |
 | --- | --- |
 | `${CLAUDE_PLUGIN_ROOT}/references/tmp-ignore.md` | 手順 1 の前に、`tmp/` の除外を確かめるとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/scope.md` | 手順 2・3 で、範囲を決めて対象を列挙するとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/audit-scope.md` | 手順 2・3 で、範囲と対象を決めるとき・差分が使えないとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/base-branch.md` | 手順 3 で、差分のマージ先を決めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/viewpoints.md` | 監査で何を見るか（観点・物差し・範囲を絞ったときに見るもの・扱わないもの）を確かめる・説明するとき |
 | `${CLAUDE_PLUGIN_ROOT}/workflows/harness-audit-run.js` | 手順 4・5 で見込みを出すとき。監査の本体。段ごとのモデルと effort は `MODELS`、束ね方は `BATCH`、横断の突合の分け方は `DETECT_GROUP`、体数の上限は `planned` の式と `AGENT_PLAN_LIMIT` が正典 |
 | `${CLAUDE_PLUGIN_ROOT}/references/harness-principles.md` | 手順 6 で Workflow を呼ぶとき。監査の物差しになる、設計思想の要約。本文を Workflow に渡す |
-| `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/errors.md` | 手順 1・6 で Workflow が使えないとき、手順 3 で差分が使えないとき、手順 7 で Workflow の戻り値に `stopped` があったとき・途中で止まった段があったとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/workflow-unavailable.md` | 手順 1・6 で Workflow が使えないとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/errors.md` | 手順 7 で、戻り値に `stopped` か途中で止まった段があったとき |
 
 ## 想定している引数
 
-`$ARGUMENTS` は、監査の範囲。`--diff` なら差分、パス（空白区切り。ディレクトリかファイル）ならパス、空なら質問で選ぶ。`--diff` とパスが混ざっていたら、選び直してもらう（`scope.md`）。無いパスと、`--diff`・パス以外の指定は使わず、使える指定を示して聞く。
+`$ARGUMENTS` は、監査の範囲。`--diff` なら差分、パス（空白区切り。ディレクトリかファイル）ならパス、空なら質問で選ぶ。`--diff` とパスが混ざっていたら、選び直してもらう（`audit-scope.md`）。無いパスと、`--diff`・パス以外の指定は使わず、使える指定を示して聞く。
 
 ## 出力先
 
@@ -39,15 +40,15 @@ Workflow が `tmp/<ブランチ名>/harness-audit_<yyyymmdd_hhmmss>.md` にレ�
 
 ### 1. Workflow が使えるかを確かめる
 
-`Workflow` ツールが使えるツールの中に無ければ（遅延読み込みのツールは `ToolSearch` で探す）、`errors.md` の「Workflow が使えないとき」に従い、`/config` の設定を案内して終わる。範囲と見込みを決めた後で使えないと分かるのを避けるため。
+`Workflow` ツールが使えるツールの中に無ければ（遅延読み込みのツールは `ToolSearch` で探す）、`workflow-unavailable.md` に従って終わる。範囲と見込みを決めた後で使えないと分かるのを避けるため。
 
 ### 2. 範囲を決める
 
-`scope.md` の「範囲の種類」で、全体・差分・パスのどれかに決める。
+`audit-scope.md` の「範囲の種類」で、全体・差分・パスのどれかに決める。
 
 ### 3. 対象を列挙する
 
-`scope.md` の「対象を列挙する」で、追跡中のテキストファイルを列挙する。差分なら、`scope.md` の「差分の対象を決める」で、マージ先と比べて変えたファイルに絞る。
+`audit-scope.md` の「対象を列挙する」で、追跡中のテキストファイルを列挙する。差分なら、同じファイルの「差分の対象を決める」で、マージ先と比べて変えたファイルに絞る。
 
 ### 4. 見込みを出す
 
@@ -94,7 +95,7 @@ Workflow が `tmp/<ブランチ名>/harness-audit_<yyyymmdd_hhmmss>.md` にレ�
 
 - `scope.kind` は `all`・`diff`・`dir`。差分なら `base` に比べた先、パスなら `paths` にパスの配列を入れる。`total` は全体の件数。手順 5 で「markdown だけ」を選んだときは `markdownOnly` を `true` にする
 - 名前で呼べなければ、`scriptPath` に `${CLAUDE_PLUGIN_ROOT}/workflows/harness-audit-run.js` を渡して呼ぶ
-- どちらでも呼べなければ、`errors.md` の「Workflow が使えないとき」に従う
+- どちらでも呼べなければ、`workflow-unavailable.md` に従う
 
 ### 7. 報告する
 
