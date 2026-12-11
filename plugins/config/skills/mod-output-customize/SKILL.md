@@ -19,9 +19,10 @@ config に同梱した mod を、ユーザー全体で読み込まれるよう�
 | --- | --- |
 | `${CLAUDE_PLUGIN_ROOT}/skills/mod-output-customize/plugin-dirs.md` | 手順 1・4 で `CLAUDE_CODE_PLUGIN_DIRS` を読む・直すとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/mod-output-customize/files/mod-output-customize/` | mod の本体（コピー元）。手順 1 で差分を取るとき、手順 4 でコピーするとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/mod-output-customize/features.md` | 手順 3 で mod の機能や差分の要点を示すとき、手順 5 で報告するとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/mod-output-customize/features.md` | 手順 2 で全項目が「同一」のとき、手順 3 で mod の機能や差分の要点を示すとき、手順 5 で報告するとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/mod-output-customize/errors.md` | 手順 4 でコピーが失敗したとき、手順 5 で `claude plugin validate` がエラーを出したとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/mod-output-customize/uninstall.md` | 引数に `--uninstall` があるとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 
@@ -63,16 +64,7 @@ config に同梱した mod を、ユーザー全体で読み込まれるよう�
 | `CLAUDE_CODE_PLUGIN_DIRS` | mod のフォルダのパスを含む | キーが無い、またはパスを含まない | なし |
 | 同じ mod の別のパス | なし | なし | ある |
 
-mod のフォルダと `CLAUDE_CODE_PLUGIN_DIRS` が「同一」で、別のパスも無ければ、現状だけを報告して**終了する**。承認を求めず、書き込み・コピーもしない。
-
-```markdown
-mod はすでに同梱版と同じものが入っているため、変更はありません。
-
-| 項目 | 現在 |
-| --- | --- |
-| mod のフォルダ | `~/.claude/mods/mod-output-customize/`（同梱版と同一） |
-| `CLAUDE_CODE_PLUGIN_DIRS` | `<今の値>` |
-```
+mod のフォルダと `CLAUDE_CODE_PLUGIN_DIRS` が「同一」で、別のパスも無ければ、現状だけを報告して**終了する**。承認を求めず、書き込み・コピーもしない。報告の形は、`features.md` の「すべて同一のときの報告」にある。
 
 ### 3. 変更計画を提示して承認を得る（必須）
 

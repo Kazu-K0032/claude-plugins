@@ -26,6 +26,7 @@ allowed-tools: Bash(gh issue view:*), Bash(gh pr view:*), Bash(git branch --show
 | `${CLAUDE_PLUGIN_ROOT}/skills/pr-create/verify-comment-template.md` | 手順 8・9 で、チェック項目を洗い出し、検証コメントを書くとき（方針・洗い出しの表・出力の形） |
 | `${CLAUDE_PLUGIN_ROOT}/references/short-body.md` | 手順 7・9 で書くとき、手順 11 で数えるとき（長さの上限・数え方・書き方） |
 | `${CLAUDE_PLUGIN_ROOT}/scripts/body_length.js` | 手順 11 で、PR 本文の概要を数えるとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき（`repo-rules.md` が、規約の食い違いを聞くため） |
 
 ## 想定している引数
 

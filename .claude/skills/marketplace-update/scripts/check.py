@@ -23,6 +23,9 @@
      確認なしで通す前方一致の Bash 規則が無いか（docs/policies/p01-operation-boundary.md の「確認なしで任せる操作」）
  13. 参照ファイル（スキルのフォルダの md と plugins/<p>/references/）に ${CLAUDE_PLUGIN_ROOT} が無いか
      （置き換わるのは SKILL.md の中だけのため。WARN）
+ 14. AskUserQuestion を使うスキル（SKILL.md・スキルのフォルダの md・SKILL.md が名前で指す references/ の md のどれかに書かれている）の
+     SKILL.md が、参照ファイルの表で ask-no-answer.md を指しているか。指す先がプラグインの references/ に無いときも NG
+     （回答が無いまま返ったとき、人の判断が要る問いを進めないため。docs/policies/p13-ask-only-for-judgment.md）
 
 使い方: python .claude/skills/marketplace-update/scripts/check.py [--repo <リポジトリのルート>] [--base <比べる ref>]
 終了コード: NG が 1 件でもあれば 1、それ以外は 0（WARN は 0 のまま）
@@ -134,6 +137,7 @@ def main():
     check_argument_hints(repo)
     check_deny_sync(repo)
     check_allowed_prefixes(repo)
+    check_ask_no_answer(repo)
     base = sys.argv[sys.argv.index("--base") + 1] if "--base" in sys.argv else None
     check_doc_lengths(repo, base)
     check_versions(repo, market, base)
@@ -504,6 +508,58 @@ def check_doc_lengths(repo, base):
             add("WARN", "doc-length",
                 "%s: 本文が %d 文字で、上限の %d 文字を超える。今回の変更で超えたため、細部を別ファイルに分ける（P9）"
                 % (rel, length, DOC_LIMIT))
+
+
+ASK_NO_ANSWER = "ask-no-answer.md"
+
+
+def skill_instruction_texts(skill_dir, plugin, skill_text):
+    """スキルが手順として読む md の本文を返す。
+
+    スキルのフォルダの md（README.md と、導入先へコピーする files/ は除く）と、
+    SKILL.md が名前で指す、プラグインの references/ の md。
+    """
+    texts = []
+    for root, dirs, files in os.walk(skill_dir):
+        if root == skill_dir:
+            dirs[:] = [d for d in dirs if d != "files"]
+        for f in sorted(files):
+            if f.endswith(".md") and f != "README.md":
+                texts.append(read(os.path.join(root, f)))
+    for ref in sorted(glob.glob(os.path.join(plugin, "references", "*.md"))):
+        name = os.path.basename(ref)
+        if name != ASK_NO_ANSWER and name in skill_text:
+            texts.append(read(ref))
+    return texts
+
+
+def points_to_ask_no_answer(skill_text):
+    """SKILL.md に、ask-no-answer.md を指す表の行があるか。文中に名前があるだけでは、表の行とみなさない。
+
+    表の行は、参照ファイルの表の行（`|` で始まり、`|` で終わる行）の形で見る。
+    """
+    return re.search(r"^\|[^\n]*%s[^\n]*\|[ \t]*$" % re.escape(ASK_NO_ANSWER), skill_text, re.M) is not None
+
+
+def check_ask_no_answer(repo):
+    """14: AskUserQuestion を使うスキルが、ask-no-answer.md を参照ファイルの表で指しているか。
+
+    回答が無いまま返ったとき、人の判断が要る問いを進めないため（docs/policies/p13-ask-only-for-judgment.md）。
+    使うかは、SKILL.md・スキルのフォルダの md・SKILL.md が名前で指す references/ の md の本文で見る。
+    """
+    for skill_md in sorted(glob.glob(os.path.join(repo, "plugins", "*", "skills", "*", "SKILL.md"))):
+        skill_dir = os.path.dirname(skill_md)
+        plugin = os.path.dirname(os.path.dirname(skill_dir))
+        rel = os.path.relpath(skill_md, repo).replace(os.sep, "/")
+        text = read(skill_md)
+        if not any("AskUserQuestion" in t for t in skill_instruction_texts(skill_dir, plugin, text)):
+            continue
+        if not points_to_ask_no_answer(text):
+            add("NG", "ask-no-answer",
+                "%s: AskUserQuestion を使うが、参照ファイルの表で %s を指していない（P13）" % (rel, ASK_NO_ANSWER))
+        elif not os.path.isfile(os.path.join(plugin, "references", ASK_NO_ANSWER)):
+            add("NG", "ask-no-answer",
+                "%s: %s を指しているが、プラグインの references/ に無い（P13）" % (rel, ASK_NO_ANSWER))
 
 
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")

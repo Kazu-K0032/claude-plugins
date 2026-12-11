@@ -29,6 +29,7 @@ argument-hint: "[--rules-only | --hooks-only（任意。省略時はテンプレ
 | `${CLAUDE_PLUGIN_ROOT}/skills/terraform/files/.claude/hooks/guard-terraform.sh` | Claude が実行してはいけない Terraform のコマンド（このフックが止めるもの）を確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/terraform/README.md` | 収録物・除外したものを確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/markdown.md` | Markdown を書く・直すとき。その規約に従う |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 

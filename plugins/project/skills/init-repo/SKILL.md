@@ -26,6 +26,7 @@ argument-hint: "[--needed-only（任意。省略時はテンプレート全体�
 | `${CLAUDE_PLUGIN_ROOT}/skills/init-repo/next-skills.md` | 手順 7 |
 | `${CLAUDE_PLUGIN_ROOT}/skills/init-repo/README.md` | 収録物・除外したもの・導入後の調整を確かめるとき。手順 6 で、lefthook の最低の版を伝えるとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/markdown.md` | Markdown を書く・直すとき。その規約に従う |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 
@@ -65,7 +66,7 @@ argument-hint: "[--needed-only（任意。省略時はテンプレート全体�
 
 ### 4. 衝突したファイルを片付ける
 
-`install-flow.md` の「衝突したファイルを片付ける」に従い、`DIFF` の扱いを 1 件ずつ選んでもらう。マージは `merge-policy.md` の方針で行う。`--keep-existing` でこの手順を飛ばすときも、`.gitignore` の不足行の追記と、手順 2 で示した前の版の残り物を外すことは提案する（`merge-policy.md` の「前の版で配り、今は配らないもの」）。
+`install-flow.md` の「衝突したファイルを片付ける」に従い、`DIFF` の扱いを 1 件ずつ選んでもらう。マージは `merge-policy.md` の方針で行う。`--keep-existing` でこの手順を飛ばすときも、`.gitignore` の不足行の追記と、手順 2 で示した前の版の残り物を外すことは提案する。
 
 ### 5. エディタ設定・Lint と整形のツール・スペルチェックの除外語を調整する
 
@@ -77,9 +78,7 @@ argument-hint: "[--needed-only（任意。省略時はテンプレート全体�
 
 ### 7. 続けて使うスキルを聞く
 
-ここまでは技術に依らない土台である。言語・インフラの構成と規約は、技術スタック別のスキル（このプラグインの `init-repo` 以外）が入れるため、続けて使うスキルを聞く。引数がパス指定（`.github だけ` など）のときは、土台の一部を足す実行のため、聞かずに終える。
-
-`next-skills.md` に従って聞き、選ばれたスキルのコマンドを示す。Claude は実行しない。
+言語・インフラの構成と規約は技術スタック別のスキルが入れるため、`next-skills.md` に従って続けて使うスキルを聞き、選ばれたコマンドを示す。Claude は実行しない。引数がパス指定（`.github だけ` など）のときは、土台の一部を足す実行のため、聞かずに終える。
 
 ## 禁止事項
 

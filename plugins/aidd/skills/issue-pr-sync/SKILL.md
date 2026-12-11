@@ -17,7 +17,7 @@ allowed-tools: Bash(gh issue view:*), Bash(gh issue list:*), Bash(gh pr view:*),
 
 | ファイル | いつ読むか |
 | --- | --- |
-| `${CLAUDE_PLUGIN_ROOT}/skills/issue-pr-sync/errors.md` | 手順 1 で Issue・PR が取れない・PR が閉じていたとき、手順 3 で根幹が変わった・更新が要らないと判断したとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/issue-pr-sync/errors.md` | 手順 1 で Issue・PR が取れない・PR が閉じていた・ブランチ名から取った Issue が PR の参照とずれたとき、手順 3 で根幹が変わった・更新が要らないと判断したとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/issue-pr-sync/body-policy.md` | 手順 3 で、本文の更新後の全文を作るとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/issue-pr-sync/title-and-sidebar.md` | 手順 3 でタイトル・サイドバーの変更案を作るとき、手順 5 でサイドバーを反映するとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/ai-check-lines.md` | 手順 3 で、PR 本文に「AI を使った確認」の欄があるとき |
@@ -27,13 +27,13 @@ allowed-tools: Bash(gh issue view:*), Bash(gh issue list:*), Bash(gh pr view:*),
 | `${CLAUDE_PLUGIN_ROOT}/skills/issue-pr-sync/approval-rules.md` | 手順 3・4 で、変更が承認を取るものかを決めるとき・承認を求めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/issue-pr-sync/result-format.md` | 手順 6 で、結果を伝えるとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/tmp-ignore.md` | 手順 1 の前に、`tmp/` の除外を確かめるとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 
 - `$ARGUMENTS` の 1 つ目を Issue、2 つ目を PR の識別子とする。PR だけを指定するときも、Issue を先に書く
 - 識別子は番号でも URL でもよい。`gh` は両方を受け付けるため、パースせずそのまま渡す
-- Issue を省いた場合は、ブランチ名から取る。`git branch --show-current` のブランチ名が `issues/<番号>-` か `hotfix/<番号>-` で始まれば、その `<番号>` を使う（例：`issues/36-polish-files` なら 36）。この形でなければ質問する
-- ブランチ名から取ったときは、手順 1 で取った PR 本文の Issue への参照（`Closes #<番号>` など）と比べる。参照があるのにその番号が含まれなければ、`AskUserQuestion` でどの Issue を使うかを聞き、選ばれた Issue で `gh issue view` をやり直す。違う Issue の本文を書き換えないため
+- Issue を省いた場合は、ブランチ名から取る。`git branch --show-current` のブランチ名が `issues/<番号>-` か `hotfix/<番号>-` で始まれば、その `<番号>` を使う（例：`issues/36-polish-files` なら 36）。この形でなければ質問する。取った番号が PR 本文の Issue への参照とずれたときは、`errors.md` に従う
 - PR を省いた場合は、今のブランチの PR を使う（`gh pr view` に識別子を渡さない）
 
 ## 出力先

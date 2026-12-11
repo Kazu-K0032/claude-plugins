@@ -2,6 +2,9 @@
 paths:
   - "plugins/aidd/references/markdown.md"
   - "plugins/project/references/markdown.md"
+  - "plugins/aidd/references/ask-no-answer.md"
+  - "plugins/config/references/ask-no-answer.md"
+  - "plugins/project/references/ask-no-answer.md"
   - ".claude/rules/branch.md"
   - "plugins/project/skills/init-repo/files/.claude/rules/branch.md"
   - ".claude/rules/tmp-output.md"
@@ -31,6 +34,8 @@ paths:
 | ファイル | 組になるファイル | 内容 | 意図的な差分 |
 | --- | --- | --- | --- |
 | `plugins/aidd/references/markdown.md` | `plugins/project/references/markdown.md` | markdownlint 準拠の書式 | なし |
+| `plugins/aidd/references/ask-no-answer.md` | `plugins/config/references/ask-no-answer.md` | `AskUserQuestion` に回答が無いまま返ったときの進み方（[P13](../../docs/policies/p13-ask-only-for-judgment.md)） | なし |
+| `plugins/aidd/references/ask-no-answer.md` | `plugins/project/references/ask-no-answer.md` | 同上（3 つのプラグインに同じ内容を置く） | なし |
 | `plugins/aidd/references/short-body.md` | `plugins/config/skills/plugin-feedback/references/short-body.md` | Issue・PR の本文の書き方と長さ（[P8](../../docs/policies/p08-short-body.md)） | なし |
 | `plugins/aidd/scripts/body_length.js` | `plugins/config/skills/plugin-feedback/scripts/body_length.js` | 本文の文字数を数えるスクリプト | なし |
 | `.claude/rules/branch.md` | `plugins/project/skills/init-repo/files/.claude/rules/branch.md` | ブランチ名の規約 | なし |

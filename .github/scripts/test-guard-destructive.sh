@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+# PowerShell のオプションの略形（recu）と、Claude Code のツール呼び出しの ID の接頭辞（toolu）を、スペルチェックが誤字とみなさないようにする
+# cspell:ignore recu toolu
+# guard-destructive.sh のテスト。止めるべき入力が承認に回り、通すべき入力が素通りすることを、両方向で確かめる。
+# 止める側だけを見ると、ガードが広がりすぎても気づけず、通す側だけを見ると、見逃しに気づけないため。
+# plugin-checks.yml の check ジョブが流す。手元では .claude/skills/marketplace-update/SKILL.md の手順 6 のとおりに流す。
+#
+# 使い方: test-guard-destructive.sh <フックのパス>...
+#   渡したフックのすべてに、同じケースを当てる（.claude/hooks/ と init-repo の雛形の 2 つのコピー）
+# 経路: フックは jq の有無で、コマンドの取り出し方が変わる。jq があれば、通常の PATH と、jq を隠した PATH の両方で動かす。
+#   jq が無ければ、jq なしの経路だけを動かす
+# 判定: ask = 終了コード 0 で permissionDecision が ask。pass = 終了コード 0 で出力が空
+# 終了コード: 0 = 全件が期待どおり、1 = 期待と違うものがある（引数の誤りを含む）
+
+set -uo pipefail
+
+if [ "$#" -eq 0 ]; then
+  echo "使い方: $0 <フックのパス>..." >&2
+  exit 1
+fi
+for hook in "$@"; do
+  if [ ! -f "$hook" ]; then
+    echo "NG: フックが無い: $hook" >&2
+    exit 1
+  fi
+done
+
+# jq を隠した PATH を作る。フックが jq なしの経路で使うコマンド（cat・sed・grep・tr）だけを置く。
+# 元のコマンドを呼ぶラッパーにするのは、Git Bash ではシンボリックリンクが複製になり、DLL が見つからずに動かないため
+no_jq_dir=$(mktemp -d)
+trap 'rm -r "$no_jq_dir"' EXIT
+for tool in cat sed grep tr; do
+  if ! tool_path=$(command -v "$tool"); then
+    echo "NG: $tool が無く、jq を隠した PATH を作れない" >&2
+    exit 1
+  fi
+  printf '#!%s\nexec "%s" "$@"\n' "$BASH" "$tool_path" > "$no_jq_dir/$tool"
+  chmod +x "$no_jq_dir/$tool"
+done
+
+modes=(no-jq)
+if command -v jq >/dev/null 2>&1; then
+  modes=(jq no-jq)
+else
+  echo "注意: jq が無いため、jq ありの経路は飛ばす（CI では両方を動かす）"
+fi
+
+# JSON の文字列に入れるため、\・"・改行・タブをエスケープする
+json_string() {
+  local s=$1
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\n'/\\n}
+  s=${s//$'\t'/\\t}
+  printf '%s' "$s"
+}
+
+# Claude Code が PreToolUse のフックへ渡す形に近い入力を作る。$1 = ツール名、$2 = tool_input の JSON
+make_input() {
+  printf '{"session_id":"00000000-0000-0000-0000-000000000000","transcript_path":"/home/user/.claude/projects/-home-user-project/00000000-0000-0000-0000-000000000000.jsonl","cwd":"/home/user/project","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_test"}' "$1" "$2"
+}
+
+# フックを動かし、結果（ask・pass・それ以外の説明）を返す。$1 = 経路、$2 = フック、$3 = 入力
+run_hook() {
+  local out rc
+  if [ "$1" = jq ]; then
+    out=$(printf '%s' "$3" | bash "$2")
+  else
+    out=$(printf '%s' "$3" | PATH="$no_jq_dir" "$BASH" "$2")
+  fi
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "終了コード $rc"
+  elif [ -z "$out" ]; then
+    echo pass
+  elif is_ask "$out"; then
+    echo ask
+  else
+    echo "ask 以外の出力"
+  fi
+}
+
+# 出力が、permissionDecision が ask の JSON かを確かめる。jq があれば、JSON として読めるかも確かめる
+is_ask() {
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$1" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1
+  else
+    printf '%s' "$1" | grep -qE '"permissionDecision"[[:space:]]*:[[:space:]]*"ask"'
+  fi
+}
+
+# ケース。期待は ask（承認に回す）・pass（素通り）・known-miss（既知の見逃し。pass に固定する）・show（結果を固定せず、表示だけ）
+expects=()
+tools=()
+labels=()
+inputs=()
+# $1 = 期待、$2 = ツール名、$3 = コマンド
+add() {
+  expects+=("$1")
+  tools+=("$2")
+  labels+=("$3")
+  inputs+=("{\"command\":\"$(json_string "$3")\"}")
+}
+# コマンドを持たない入力。$1 = 期待、$2 = ツール名、$3 = 表示名、$4 = tool_input の JSON
+add_raw() {
+  expects+=("$1")
+  tools+=("$2")
+  labels+=("$3")
+  inputs+=("$4")
+}
+
+# 止める：rm の再帰削除・強制削除。対象に関わらず止める
+add ask Bash 'rm -r build'
+add ask Bash 'rm -f a.txt'
+add ask Bash 'rm --recursive build'
+add ask Bash 'rm --force a.txt'
+add ask Bash 'rm -rf /tmp/x'
+add ask Bash 'rm -Rf build'
+# 止める：オプションがファイル名の後ろの形
+add ask Bash 'rm a.txt -rf'
+add ask Bash 'rm a.txt --force'
+# 止める：シェルが同じ語にする形・ほかのコマンドの後ろ
+add ask Bash 'bash -c "rm -rf build"'
+add ask Bash 'rm "-rf" build'
+add ask Bash '"rm" -rf build'
+add ask Bash 'r\m -rf build'
+add ask Bash 'cd build && rm -rf dist'
+add ask Bash $'echo start\nrm -rf build'
+# 止める：PowerShell の Remove-Item と、その別名・略形・大文字小文字違い
+add ask PowerShell 'Remove-Item build -Recurse'
+add ask PowerShell 'Remove-Item a.txt -Force'
+add ask PowerShell 'ri build -r'
+add ask PowerShell 'del build -fo'
+add ask PowerShell 'erase a.txt -Force'
+add ask PowerShell 'rd build -Recurse'
+add ask PowerShell 'rmdir build -recu'
+add ask PowerShell 'REMOVE-ITEM x -RECURSE'
+add ask PowerShell 'Remove-Item build -Recurse:$true'
+# 止める：未コミットの変更を消す git
+add ask Bash 'git reset --hard'
+add ask Bash 'git reset --hard HEAD~1'
+add ask Bash 'git checkout -- .'
+add ask Bash 'git checkout .'
+add ask Bash 'git checkout -- a.txt'
+add ask Bash 'git checkout -f main'
+add ask Bash 'git checkout --force main'
+add ask Bash 'git switch -f main'
+add ask Bash 'git switch --discard-changes main'
+add ask Bash 'git restore a.txt'
+add ask Bash 'git restore --staged a.txt'
+add ask Bash 'git clean -f'
+add ask Bash 'git clean -fdx'
+# 止める：git の設定の書き込み
+add ask Bash 'git config core.hooksPath /dev/null'
+add ask Bash 'git config --global user.name someone'
+add ask Bash 'git config --unset core.hooksPath'
+add ask Bash 'git config -e'
+add ask Bash 'git config --edit'
+# 止める：強制 push
+add ask Bash 'git push --force'
+add ask Bash 'git push -f origin main'
+add ask Bash 'git push origin main --force'
+add ask Bash 'git push -uf origin main'
+add ask Bash 'git push --force-with-lease'
+add ask Bash 'git push --force-with-lease=main origin main'
+# 止める：オプションの直後にシェルの記号がある形
+add ask Bash 'git push -f;echo done'
+add ask Bash 'git push --force&&echo ok'
+add ask Bash 'git push -f|tee log'
+add ask Bash '(cd repo && git push --force)'
+add ask Bash 'x=$(git push -f)'
+add ask Bash 'git push --force>push.log'
+add ask Bash 'git push --force-with-lease; echo ok'
+add ask Bash "bash -c 'git push -f; echo ok'"
+# 止める：リダイレクトの & より後ろにオプションがある形
+add ask Bash 'git push origin main 2>&1 --force'
+add ask Bash 'git push 2>&1 -f origin main'
+add ask Bash 'git push &>push.log --force'
+
+# 通す：読むだけの git・ブランチの切り替え・通常の push
+add pass Bash 'git status'
+add pass Bash 'git diff'
+add pass Bash 'git log --oneline -5'
+add pass Bash 'git config user.name'
+add pass Bash 'git config --list'
+add pass Bash 'git clean -n'
+add pass Bash 'git checkout main'
+add pass Bash 'git checkout -b feature/login'
+add pass Bash 'git switch -c feature/login'
+add pass Bash 'git push origin feature/login'
+add pass Bash 'git push origin issues/12-fix-typo'
+add pass Bash 'git push -u origin issues/12-fix-typo'
+add pass Bash 'git push origin issues/12-fix-typo; echo done'
+add pass Bash 'git push origin main 2>&1'
+add pass Bash 'git push origin main && ls -f'
+add pass Bash 'git push --follow-tags'
+# 通す：オプションの無い rm・語の途中の rm・読むだけの PowerShell
+add pass Bash 'rm a.txt'
+add pass Bash 'terraform fmt -recursive'
+add pass PowerShell 'Get-ChildItem -Recurse -Force'
+# 通す：Monitor（コマンドあり・コマンドの無い WebSocket）
+add pass Monitor 'tail -f app.log'
+add_raw pass Monitor 'Monitor の WebSocket（コマンドなし）' '{"ws":{"url":"wss://events.example.com/stream"},"description":"deploy events","timeout_ms":300000}'
+
+# 既知の見逃し：ファイル名だけを渡す checkout は、ブランチ名と見分けられず当たらない（フックのコメントのとおり）
+add known-miss Bash 'git checkout a.txt'
+
+# 表示だけ：直すか、許容するかが未決の形
+add show Bash 'echo "rm -rf /"'
+add show Bash 'git commit -m "docs: git reset --hard の注意を足す"'
+add show Bash 'git rm -rf old/'
+
+total=0
+failed=0
+for mode in "${modes[@]}"; do
+  for hook in "$@"; do
+    echo "## 経路: $mode / フック: $hook"
+    for i in "${!expects[@]}"; do
+      label=${labels[$i]//$'\n'/\\n}
+      actual=$(run_hook "$mode" "$hook" "$(make_input "${tools[$i]}" "${inputs[$i]}")")
+      case ${expects[$i]} in
+        show)
+          echo "参考: $label → $actual"
+          continue
+          ;;
+        known-miss) expected=pass ;;
+        *) expected=${expects[$i]} ;;
+      esac
+      total=$((total + 1))
+      if [ "$actual" != "$expected" ]; then
+        failed=$((failed + 1))
+        note=
+        if [ "${expects[$i]}" = known-miss ]; then
+          note="（既知の見逃し。フックを直して当たるようにしたなら、このテストの期待を ask に直す）"
+        fi
+        echo "NG: [${tools[$i]}] $label（期待: $expected、実際: $actual）$note"
+      fi
+    done
+  done
+done
+
+echo
+if [ "$failed" -eq 0 ]; then
+  echo "結果: OK（$total 件）"
+  exit 0
+fi
+echo "結果: NG（$total 件のうち $failed 件が期待と違う）"
+exit 1

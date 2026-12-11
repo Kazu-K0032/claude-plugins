@@ -25,6 +25,7 @@ allowed-tools: Read, Glob, Grep, Bash(git branch --show-current), Bash(git check
 | `${CLAUDE_PLUGIN_ROOT}/skills/docs-sync/output-template.md` | 手順 4 でレポートを書くとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/report-format.md` | 手順 4 でレポートを書くとき（見出しの構成・推奨アクションの決まり） |
 | `${CLAUDE_PLUGIN_ROOT}/references/markdown.md` | 手順 4 でレポートを書くとき（markdown の書式） |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき（`repo-rules.md` が、規約の食い違いを聞くため） |
 
 ## 想定している引数
 
