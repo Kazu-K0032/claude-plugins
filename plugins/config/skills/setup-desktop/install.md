@@ -104,7 +104,7 @@ permissions.deny  に足す行        mcp__<名前>__desktop_mouse_*
 
 ## 動作を確かめる
 
-フックに入力を渡すだけで、`agent-desktop` は実行しない。次の 1 行目は `"permissionDecision":"ask"` を含む出力になり、2 行目は何も出力しなければ成功。コマンドの文字列に Alt+F4 を含むため、読み込み済みのフックがこの確認の実行にも確認を出すことがある。
+フックに入力を渡すだけで、`agent-desktop` は実行しない。次の 1 行目は `"permissionDecision":"ask"` を含む出力になり、2 行目は何も出力しなければ成功。
 
 ```bash
 echo '{"tool_name":"mcp__agent-desktop__desktop_press","tool_input":{"combo":"alt+f4"}}' | node ~/.claude/desktop-guard/guard-desktop.js; echo
