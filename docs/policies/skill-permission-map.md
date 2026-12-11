@@ -33,7 +33,7 @@
 | `config` のフック | 環境変数 `CLAUDE_PLUGIN_DATA` を読み、そのフォルダに印のファイル `plugin-feedback-notice-shown` を書く | なし（リポジトリの外） |
 | `config` のフック・`config:plugin-feedback` | 環境変数 `CLAUDE_PLUGIN_FEEDBACK`・`CLAUDE_PLUGIN_FEEDBACK_SKIP_APPROVAL` を読む | `settings.json` の `env` に入れない（利用者が決める値のため） |
 | `config:mod-output-customize` | `~/.claude/mods/` への `mv`・`cp -r` と、`~/.claude/settings.json` の `env.CLAUDE_CODE_PLUGIN_DIRS` の書き換え。mod を外すときの `rm -rf ~/.claude/mods/mod-output-customize` は、Claude は実行せず、利用者に示す | なし（どちらもリポジトリの外）。`rm` は deny の `Bash(rm *)` が止めるため、人が実行する |
-| `config:mod-output-customize` が入れる mod | 環境変数 `USERPROFILE`・`HOME` と、`~/.claude/plugins/installed_plugins.json` を読む（リンク先の版を知るため） | なし（どちらもリポジトリの外） |
+| `config:mod-output-customize` が入れる mod | 環境変数 `USERPROFILE`・`HOME` と、`~/.claude/plugins/installed_plugins.json` を読む（リンク先の版を知るため）。環境変数 `CLAUDE_CODE_DISABLE_MOUSE`・`CLAUDE_CODE_DISABLE_MOUSE_CLICKS` を読む（クリックできない端末では、詳細を畳まないため） | なし（どちらもリポジトリの外） |
 
 `config:plugin-feedback` が書き込みを止められたときは、書かずに `off` として続ける。
 

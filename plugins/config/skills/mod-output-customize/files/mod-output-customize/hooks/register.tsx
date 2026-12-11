@@ -1,10 +1,10 @@
-import { atom, read, update } from 'claude-code'
+import { atom, memberOf, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register, ToolCallInput } from 'claude-code'
 
 import { hasEmphasis, parse } from './emphasis'
 import type { Block, Span, Tone } from './emphasis'
 import { isReadOnlyCommand, isReadOnlyMcpTool, isReadOnlyTool } from './readonly'
-import { nextClaudeRequest } from './sections'
+import { nextClaudeRequest, splitSection } from './sections'
 import { calledSkillName, parseInstalls, skillLink, typedSkillName } from './skill-link'
 import type { Install, SkillLink } from './skill-link'
 
@@ -32,6 +32,12 @@ const LINK_COLOR = '#3b82f6'
 /** 応答のカスタマイズの on/off を次のセッションへ持ち越すための $.store のキー */
 const CUSTOMIZED_STORE_KEY = 'isCustomized'
 
+/** 閉じたトグルにする節の見出し */
+const DETAIL_TITLE = '詳細'
+
+/** 端末の幅が分からないときに、詳細の前後の線の長さを決めるための幅 */
+const FALLBACK_COLUMNS = 80
+
 /** チャットモード中に、画面下のモード表示へ足す文字 */
 const CHAT_MODE_LABEL = 'チャット'
 
@@ -52,6 +58,9 @@ const hasLoadedToggles = atom({ plugin: 'mod-output-customize', key: 'hasLoadedT
  * エンジン自身の入力欄の候補が後から来たときに、この文に差し替えるために持っておく
  */
 const nextSuggestion = atom({ plugin: 'mod-output-customize', key: 'nextSuggestion' } as const, '')
+
+/** 応答の行ごとの、詳細の節を開いているか */
+const isDetailOpen = atom({ plugin: 'mod-output-customize', key: 'isDetailOpen' } as const, false)
 
 /**
  * ボタン 1 つ分。サイドバーか入力欄の上に出し、クリックでだけ押す
@@ -230,6 +239,32 @@ async function lookUpSkillLink(
 }
 
 /**
+ * 詳細の節のボタンをクリックできるか。会話の中のボタンはキーボードで押せないので、できないときは畳まない
+ * @param $ - フックが受け取った engine のインターフェース
+ * @param surface - 描く先
+ * @param isFullscreen - 全画面表示か。分からなければ undefined
+ * @returns 全画面でない端末と、マウスかクリックを無効にした端末では false
+ */
+async function canClickDetail(
+  $: Pick<CoreEngineInterface, 'env'>,
+  surface: string,
+  isFullscreen: boolean | undefined,
+): Promise<boolean> {
+  if (surface !== 'terminal') {
+    return true
+  }
+  if (isFullscreen === false) {
+    return false
+  }
+  const disabled = await Promise.all([
+    $.env.get('CLAUDE_CODE_DISABLE_MOUSE'),
+    $.env.get('CLAUDE_CODE_DISABLE_MOUSE_CLICKS'),
+  ])
+
+  return !disabled.some(value => value !== undefined && !['', '0', 'false'].includes(value.toLowerCase()))
+}
+
+/**
  * ボタンのサイドバーを開き、入力欄の上の帯を描き直す（サイドバーに置けたら帯を消すため）
  * @param $ - フックが受け取った engine のインターフェース
  */
@@ -257,24 +292,26 @@ async function isPanePlaced($: Pick<CoreEngineInterface, 'ui'>): Promise<boolean
  */
 const GUIDE_TEXT = [
   '# 応答の形式',
-  '説明・調査結果・作業報告など内容のある応答は、次の見出しをこの順で置いて書く。',
-  '1. `### 簡潔版`: 200〜300 文字。読み手は専門知識のない人。専門用語やコードの名前を使わず、何が起きたか・何をしたか・どうなったかを平易な言葉で書く',
-  '2. `### 概要`: 読み手は開発者。ファイル名・コードの名前・用語は言い換えずにそのまま使い、ファイル・コード・設計判断を具体的に書く',
-  '3. `### 変えた設定`: 利用者の環境で効く設定（`settings.json`・権限・フック・環境変数・入れたスキル・mod・`CLAUDE.md`・`.claude/rules/`・MCP など）を変えたときだけ置く。変えたファイル・何をどう変えたか・効く範囲・いつ効くか・反映に要る操作・止め方と戻し方を、1 項目 1 行の箇条書きで書く。あとで効いているかを確かめられるようにするため。プラグインやスキルの元のファイルを編集するだけのときは置かない',
-  '4. `## 次アクション`: 必要なときだけ、応答の最後に置く。ユーザーがすること（コマンドの実行・判断・確認）や、続けて Claude ができる作業があるときに、誰が何をするかを 1 行ずつ、1〜3 項目の箇条書きで書く。各項目は「あなた：」か「Claude：」で始める。Claude の項目は、入力欄の候補にそのまま入り、利用者が Tab で取り込んで送るため、「〜して」の形で、かぎ括弧（「」・『』）や引用符で囲まずに書く。対象のファイル・Issue・PR の番号を含め、何をするかが 1 文で分かる依頼文にする。選んでもらう選択肢もここに置く。することが無ければ置かない。ほかの部分と同じ内容を繰り返さない',
+  '説明・調査結果・作業報告など内容のある応答は、次の見出しをこの順で置いて書く。要点だけを書き、節の間で同じ内容を繰り返さない。',
+  '1. `### 簡潔版`: 100〜150 文字。読み手は専門知識のない人。専門用語やコードの名前を使わず、何が起きたか・何をしたか・どうなったかを平易な言葉で書く',
+  '2. `### 概要`: 読み手は開発者。箇条書きで最大 5 項目、1 項目は 1 文にし、結論と判断に要ることだけを書く。ファイル名・コードの名前・用語は言い換えずにそのまま使う',
+  '3. `### 詳細`: 概要に入らない説明（ファイル・コード・設計判断の具体的な中身）があるときだけ置く。読み手がクリックするまで閉じて表示するため、判断に要ることと ❌ の行はここに入れない。中を区切る見出しは `####` にする（`###` 以上の見出しで詳細が終わるため）',
+  '4. `### 変えた設定`: 利用者の環境で効く設定（`settings.json`・権限・フック・環境変数・入れたスキル・mod・`CLAUDE.md`・`.claude/rules/`・MCP など）を変えたときだけ置く。変えたファイル・何をどう変えたか・効く範囲・いつ効くか・反映に要る操作・止め方と戻し方を、1 項目 1 行の箇条書きで書く。あとで効いているかを確かめられるようにするため。プラグインやスキルの元のファイルを編集するだけのときは置かない',
+  '5. `### まとめ`: 専門用語やコードの名前を使わない 1〜2 文。概要を踏まえて一番の要点に絞り、利用者から見て何がどうなるかの場面が浮かぶように書く。簡潔版の言い直しにしない',
+  '6. `## 次アクション`: 必要なときだけ、応答の最後に置く。ユーザーがすること（コマンドの実行・判断・確認）や、続けて Claude ができる作業があるときに、誰が何をするかを 1 行ずつ、1〜3 項目の箇条書きで書く。各項目は「あなた：」か「Claude：」で始める。Claude の項目は、入力欄の候補にそのまま入り、利用者が Tab で取り込んで送るため、「〜して」の形で、かぎ括弧（「」・『』）や引用符で囲まずに書く。対象のファイル・Issue・PR の番号を含め、何をするかが 1 文で分かる依頼文にする。選んでもらう選択肢もここに置く。することが無ければ置かない。ほかの部分と同じ内容を繰り返さない',
   '人に打ってもらうコマンドは、次アクションに限らず応答のどこに書くときも、行頭に `! ` を付け、入力欄でそのまま打てる形にする。`!` のコマンドは設定（`defaultShell`）により Bash か PowerShell で動くため、どちらでも動く形を優先し、片方でしか動かないときはそのシェルの名前を添える。Claude Code の外で打つコマンド（Claude Code の再起動・別の端末で動かし続けるサーバーなど）は `!` を付けず、打つ場所（PowerShell・コマンドプロンプト・Git Bash など）を添えて、そのシェルの文法で書く。',
-  '応答全体が 300 文字に満たない短い返答（一言で済む回答、確認の問いかけなど）では、`### 簡潔版` と `### 概要` を付けない。`### 変えた設定` は短い返答でも置き、`## 次アクション` は短い返答でも、必要なら置く。',
-  '文と文のつながりは、接続詞で読み手に示す。理由は「なぜなら、〜からだ」、言い換えやまとめは「つまり、〜」で書き、「〇〇が〇〇するのは、〜だから」のように、何が何をするのかをはっきりさせる。簡潔版でも同じにする。',
+  '応答全体が 300 文字に満たない短い返答（一言で済む回答、確認の問いかけなど）では、`### 簡潔版`・`### 概要`・`### 詳細`・`### まとめ` を付けない。`### 変えた設定` は短い返答でも置き、`## 次アクション` は短い返答でも、必要なら置く。',
+  '文と文のつながりは、接続詞で読み手に示す。理由は「なぜなら、〜からだ」、言い換えやまとめは「つまり、〜」で書き、「〇〇が〇〇するのは、〜だから」のように、何が何をするのかをはっきりさせる。簡潔版とまとめでも同じにする。',
   'この形式は、出力スタイルが定める行数や見出しの目安より優先する。',
   '',
   '# 応答の言葉づかい',
   '- 比喩の動詞（「静かに壊れる」「地味に効く」「時間を溶かす」など）や、道具・仕組みに気持ちや意志を持たせる書き方を避け、何が何をするかを主語と述語で書く。定着した慣用句、字義どおりの用法、道具の動作をそのまま述べる文は残す',
-  '- `### 概要` と `### 変えた設定` は、1 文に 1 つの事柄を書き、1 文の読点は 2 個までにする。太字や「ラベル: 説明」だけの箇条書きにせず、述語まで書いた文にする。値や名前に説明を添える項目は、ラベルを残してよい',
+  '- `### 概要`・`### 詳細`・`### 変えた設定` は、1 文に 1 つの事柄を書き、1 文の読点は 2 個までにする。太字や「ラベル: 説明」だけの箇条書きにせず、述語まで書いた文にする。値や名前に説明を添える項目は、ラベルを残してよい',
   '- 作業の結果にない原因・数値を足さない。確かめていないことを、確かめたように書かない。「いかがでしたでしょうか」のような定型の結びは書かない',
   '',
   '# 応答の色分け',
   'チャットの応答本文では、次の記法で箇所に色を付ける。端末では赤や緑で表示される。',
-  '- 結論・まとめの文: 行頭を「✅ 」で始める（赤の太字。1 応答に 1〜2 行まで）',
+  '- 結論の文: 行頭を「✅ 」で始める（赤の太字。1 応答に 1〜2 行まで）',
   '- 禁止事項・注意点: 行頭を「❌ 【分類】」で始め、文末に「（例：…）」で具体例を 1 つ添える（赤。分類のラベルは太字）。分類は次のどれか:',
   '  - 【禁止】: してはいけないこと（データを壊す・取り返しがつかない・規約に反する操作など）',
   '  - 【警告】: まだやっていないこと、注意すべきこと（未実施の作業、誤解しやすい挙動など）',
@@ -295,7 +332,7 @@ const GUIDE_TEXT = [
  */
 const PLAIN_TEXT = [
   '# 応答の形式',
-  'このプロンプトへの応答では、「### 簡潔版」「### 概要」「### 変えた設定」「## 次アクション」の見出しと、✅ / ❌ / ==語句== / {{仕様}} の記法を使わない。',
+  'このプロンプトへの応答では、「### 簡潔版」「### 概要」「### 詳細」「### 変えた設定」「### まとめ」「## 次アクション」の見出しと、✅ / ❌ / ==語句== / {{仕様}} の記法を使わない。',
   'これまでの応答で使っていても、今回は通常の形式で書く。',
 ].join('\n')
 
@@ -548,15 +585,26 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    const blocks = parse(e.props.text)
-    const isTooLong = blocks.some(
+    const split = splitSection(e.props.text, DETAIL_TITLE)
+    // クリックできないと閉じた詳細を開けないので畳まない。応答カスタムが OFF のときも、
+    // モデルがたまたま書いた「詳細」の見出しを畳まない
+    const isFoldable =
+      split !== null && (await readCustomized($)) && (await canClickDetail($, e.surface, e.viewport?.isFullscreen))
+    const detail = isFoldable ? split : null
+    const blocks = parse(detail === null ? e.props.text : detail.before)
+    const bodyBlocks = detail === null ? [] : parse(detail.body)
+    const afterBlocks = detail === null ? [] : parse(detail.after)
+    const isTooLong = [...blocks, ...bodyBlocks, ...afterBlocks].some(
       block => block.kind === 'markdown' && block.text.length > MARKDOWN_MAX_LENGTH,
     )
-    if (isTooLong || !hasEmphasis(blocks)) {
+    if (isTooLong || (detail === null && !hasEmphasis(blocks))) {
       return next(e)
     }
 
-    const { Box, Text, Link, Markdown } = $.ui.resolve(e)
+    const isOpen = detail !== null && (await read($, memberOf(isDetailOpen, e)))
+    // 開いた詳細の前後に引く、端末の幅の半分の線。どこからどこまでが詳細かを示す
+    const detailRule = '-'.repeat(Math.floor((e.viewport?.columns ?? FALLBACK_COLUMNS) / 2))
+    const { Box, Button, Text, Link, Markdown } = $.ui.resolve(e)
 
     /**
      * 1 行の断片を描く。色は親の Text から受け継ぐ
@@ -615,6 +663,30 @@ export const register: Register = on => {
         </Box>
         <Box flexDirection="column" flexGrow={1} flexShrink={1}>
           {blocks.map(renderBlock)}
+          {detail !== null && (
+            <Box flexDirection="column">
+              {blocks.length > 0 && <Text> </Text>}
+              <Box flexDirection="row">
+                <Button
+                  key="toggle-detail"
+                  label={`${isOpen ? '▼' : '▶'} ${DETAIL_TITLE}`}
+                  plain
+                  onPress={async () => {
+                    await update($, memberOf(isDetailOpen, e), isOpenNow => !isOpenNow)
+                  }}
+                />
+              </Box>
+              {isOpen && (
+                <Box flexDirection="column">
+                  <Text dimColor>{detailRule}</Text>
+                  {bodyBlocks.map(renderBlock)}
+                  <Text dimColor>{detailRule}</Text>
+                </Box>
+              )}
+              {afterBlocks.length > 0 && <Text> </Text>}
+              {afterBlocks.map(renderBlock)}
+            </Box>
+          )}
         </Box>
       </Box>
     )

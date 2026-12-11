@@ -1,4 +1,4 @@
-/** 節の見出し（# から ### まで）。次アクションの始まりと終わりを決める */
+/** 節の見出し（# から ### まで）。次アクションや詳細などの、各節の始まりと終わりを決める */
 const HEADING = /^(#{1,3})\s+(.*?)\s*$/
 
 /** コードブロックの開始と終了（``` または ~~~ の並び）。中の見出しは数えない */
@@ -68,6 +68,30 @@ export function extractSection(text: string, title: string): string | null {
   const body = lines.slice(section.heading + 1, section.end).join('\n').trim()
 
   return body === '' ? null : body
+}
+
+/** 節の前の文・本文・後ろの文 */
+export type SectionSplit = { before: string; body: string; after: string }
+
+/**
+ * 応答を、節の前・本文・後ろに分ける。節の見出しの行は、どれにも入れない
+ * @param text - 応答の markdown
+ * @param title - 分ける節の見出しの題（「詳細」など）
+ * @returns 分けた文。節が無いか、本文が空なら null
+ */
+export function splitSection(text: string, title: string): SectionSplit | null {
+  const lines = text.split('\n')
+  const section = findSection(lines, title)
+  const body = extractSection(text, title)
+  if (section === null || body === null) {
+    return null
+  }
+
+  return {
+    before: lines.slice(0, section.heading).join('\n').trim(),
+    body,
+    after: lines.slice(section.end).join('\n').trim(),
+  }
 }
 
 /**

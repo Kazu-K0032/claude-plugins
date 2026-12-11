@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { extractSection, nextClaudeRequest, toPlainText } from '../hooks/sections'
+import { extractSection, nextClaudeRequest, splitSection, toPlainText } from '../hooks/sections'
 
 /** 簡潔版・概要・次アクションのそろった応答 */
 const ANSWER = [
@@ -42,4 +42,15 @@ test('次アクションの最初の「Claude：」の項目を依頼文とし�
   expect(nextClaudeRequest(ANSWER)).toBe('README の説明を直して')
   expect(nextClaudeRequest(['## 次アクション', '', '- あなた：コミットする'].join('\n'))).toBe(null)
   expect(nextClaudeRequest('次アクションの無い返答')).toBe(null)
+})
+
+test('節の前・本文・後ろに分け、見出しの行は含めない', () => {
+  const text = ['### 概要', '- 要点', '', '### 詳細', '', '#### 小見出し', '説明', '', '### まとめ', 'まとめの文'].join('\n')
+
+  expect(splitSection(text, '詳細')).toEqual({
+    before: '### 概要\n- 要点',
+    body: '#### 小見出し\n説明',
+    after: '### まとめ\nまとめの文',
+  })
+  expect(splitSection(ANSWER, '詳細')).toBe(null)
 })
