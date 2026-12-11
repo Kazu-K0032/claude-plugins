@@ -24,7 +24,8 @@
   "PowerShell(aws login*)",
   "Read(~/.aws/credentials)",
   "Read(~/.aws/sso/**)",
-  "Read(~/.aws/cli/cache/**)"
+  "Read(~/.aws/cli/cache/**)",
+  "Read(~/.aws/login/cache/**)"
 ]
 ```
 
@@ -33,12 +34,13 @@
 `.claude/hooks/guard-destructive.sh` の `patterns=(` の配列の末尾（閉じる `)` の直前）に、次のうち無いパターンを、コメントごと足す。当たったコマンドは、実行前の確認になる。deny は `aws --profile prod s3 rm` のようにオプションを挟むと当たらないため、ここで拾う。
 
 ```bash
-# S3 の削除・移動。--profile などのオプションを挟んだ形も拾う
-'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?s3[[:space:]]+(rm|rb|mv)([[:space:]]|$)'
+# S3 の削除・移動。--profile などのオプションを、s3 の前後に挟んだ形も拾う
+'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?s3[[:space:]]+([^;&|]*[[:space:]])?(rm|rb|mv)([[:space:]]|$)'
 # --delete 付きの aws s3 sync。送り先にあって送り元に無いファイルが消える
-'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?s3[[:space:]]+sync[^;&|]*--delete'
-# 各サービスの削除（delete-*・terminate-*）。消したリソースは戻せない
-'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?[a-z0-9-]+[[:space:]]+(delete|terminate)-'
+'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?s3[[:space:]]+([^;&|]*[[:space:]])?sync[[:space:]][^;&|]*--delete'
+# 各サービスの削除（delete-*・terminate-*）。消したリソースは戻せない。
+# 操作名の前の語は文字を限らない。プロファイル名などに _ や . が入るため
+'(^|[^[:alnum:]_-])aws[[:space:]]+[^;&|]*[[:space:]](delete|terminate)-'
 # ログインと認証情報の設定。どのアカウントを操作するかは人が決める
 '(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?(configure|login|sso[[:space:]]+login)([[:space:]]|$)'
 ```
@@ -63,5 +65,5 @@
 
 | 無いもの | 扱い |
 | --- | --- |
-| `.claude/settings.json` | deny を足さず、上の定義と `/project:init-repo` を伝える |
+| `.claude/settings.json` | deny とフックの登録を足さず、上の定義と `/project:init-repo` を伝える。`guard-destructive.sh` があっても登録が無いと動かないため、拒否も実行前の確認も効かないことを伝える |
 | `.claude/hooks/guard-destructive.sh` | patterns とフックの登録を足さず、オプションを挟んだ形とほかのサービスの削除が止まらないことを伝える |

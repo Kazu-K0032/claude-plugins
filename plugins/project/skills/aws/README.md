@@ -10,7 +10,7 @@ AWS CLI を使うリポジトリに、Claude が実データを消す・ログ�
 /project:aws
 ```
 
-現状の確認 → 足す行の差分の提示 → 承認 → 追記、の順に進む。もう一度実行すると、足りない行だけを足す。手順の詳細は [SKILL.md](SKILL.md) を参照。
+現状の確認 → 変える内容の差分の提示 → 承認 → 反映、の順に進む。もう一度実行すると、足りないものだけを足す。手順の詳細は [SKILL.md](SKILL.md) を参照。
 
 ## 足すもの
 
@@ -20,10 +20,12 @@ AWS CLI を使うリポジトリに、Claude が実データを消す・ログ�
 | --- | --- | --- |
 | `.claude/settings.json` の deny | `aws s3 rm`・`rb`・`mv`、`aws s3api delete-*`、`aws configure`、`aws login`・`aws sso login`、`~/.aws/` の認証情報の読み取り | 拒否する |
 | `.claude/hooks/guard-destructive.sh` の `patterns` | オプションを挟んだ上の形、`--delete` 付きの `aws s3 sync`、各サービスの `delete-*`・`terminate-*` | 実行前に確認する |
+| `.claude/settings.json` の `hooks.PreToolUse` | `guard-destructive.sh` の登録が無いか、`matcher` が古い形のとき | 登録を足すか、`matcher` を直す |
 
 ## 前提と制約
 
-- 土台（`/project:init-repo`）の `settings.json` と `guard-destructive.sh` に足す。無いファイルは作らない
+- 土台（`/project:init-repo`）の `settings.json` と `guard-destructive.sh` に足す。無いファイルは作らない。`settings.json` が無いと、拒否も実行前の確認も効かない
+- 行末の `\`（PowerShell はバッククォート）で複数行に分けたコマンドは、確認が出ないことがある。フックが 1 行ずつ照合するため
 - フックは `bash` を使う。Git Bash の無い Windows では、確認が出ない
 - deny は、ルールの形に当たるコマンドしか拒否しない。`bash -c` を経由した実行は拒否されない
 - `aws configure*` の deny は、読み取りの `aws configure list` も拒否する
