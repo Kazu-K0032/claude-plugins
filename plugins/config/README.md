@@ -1,6 +1,6 @@
 # config
 
-ユーザー全体（`~/.claude/`）の Claude Code 設定を整える Skill 集。どのリポジトリで作業していても共通の設定（ステータスライン・応答言語・Claude in Chrome のブラウザの選び方の決まり）を入れること、作業の完了や入力待ちを通知するフックを入れること、Claude がデスクトップのアプリを操作する準備（agent-desktop の導入・アプリを閉じる操作のガード・操作の決まり）をすること、スコープをまたいだ設定の衝突・重複を点検すること、このマーケットプレイスのプラグインで見つけた不具合・改善案を Issue にすること、サイドバーのボタンで応答の書き方とチャットモードを切り替え、スキルの実行時に `SKILL.md` へのリンクを出す mod を入れることを扱う。
+ユーザー全体（`~/.claude/`）の Claude Code 設定を整える Skill 集。どのリポジトリで作業していても共通の設定（ステータスライン・応答言語・Claude in Chrome のブラウザの選び方の決まり）を入れること、作業の完了や入力待ちを通知するフックを入れること、Claude がデスクトップのアプリを操作する準備（agent-desktop の導入・アプリを閉じる操作のガード・操作の決まり）をすること、このマーケットプレイスのプラグインで見つけた不具合・改善案を Issue にすること、サイドバーのボタンで応答の書き方とチャットモードを切り替え、スキルの実行時に `SKILL.md` へのリンクを出す mod を入れることを扱う。
 
 リポジトリ単位の設定（`.claude/`・`.github/` 等）は [project](../project/README.md) の `/project:init-repo` が扱う。例外として、`/config:plugin-feedback` だけは、承認を省く切り替えを作業ディレクトリの `.claude/settings.local.json` に書き込む（理由は「設計上の決めごと」）。
 
@@ -11,13 +11,10 @@
 | `/config:setup-global` | `~/.claude/settings.json` に 2 行のステータスラインと日本語での応答（`language`）を設定。`~/.claude/CLAUDE.md` に、Claude in Chrome で複数のブラウザがつながっているとき呼び出し側の PC のブラウザを使う決まり（`instructions`）を、印で囲んだ節として足す。`--instructions-only` で、この決まりだけを扱える |
 | `/config:setup-notify` | 応答の完了・API エラーでの中断・入力待ちを PC の通知で知らせるフックを、`~/.claude/settings.json` に足す。送り先を設定すれば、[ntfy](https://ntfy.sh/) でスマホにも届く。`--off`・`--on` で一時停止と再開（`--done-only` などで 1 種類に絞れる）、`--uninstall` で取り外し |
 | `/config:setup-desktop` | Claude がアプリを操作する準備をする。[agent-desktop](https://github.com/vercel-labs/agent-desktop) の導入（MCP への登録は任意）、アプリを閉じる操作（終了・Alt+F4・Cmd+Q）を実行前の確認にして座標のマウス操作を拒否するガード、リポジトリの専用の手段を優先する決まり（`~/.claude/CLAUDE.md`）を入れる。`--uninstall` でガードと決まりを取り外し。止まらない操作は [install.md](skills/setup-desktop/install.md#止まるもの止まらないもの) |
-| `/config:conflicts` | settings.json の各スコープ・権限ルール・フック・MCP サーバー・スキル・CLAUDE.md を横断して、衝突・重複を点検 |
 | `/config:plugin-feedback` | セッション中に見つけた、このマーケットプレイスのプラグインの不具合・改善案を、下書きの承認後に `Kazu-K0032/claude-plugins` の Issue にする（関連する Issue があればコメントで追記。承認は省くこともできる）。下書きの前に、同じ件の Issue の状況と、方針とのずれを伝える |
 | `/config:mod-output-customize` | サイドバーのボタンで、応答の書き方・読み取り専用のチャットモードを切り替える mod を `~/.claude/mods/` に入れる。この mod は、`aidd`・`config`・`project` のスキルの実行時に、その `SKILL.md` へのリンクも出す。詳細は [README](skills/mod-output-customize/README.md) |
 
-標準の `/doctor` とは見る観点が違う。`/doctor` はインストールの状態・壊れた設定ファイル・使われていない拡張機能・コンテキストの使用量を点検する。`/config:conflicts` は、スコープ間の上書き・deny に覆われた allow・フックや MCP の重複定義・CLAUDE.md 同士の矛盾など、**設定どうしがぶつかって効いていないもの**と、書き方の誤りで意図したコマンドに一致しない権限ルールを点検する。
-
-`/config:plugin-feedback` も、標準の `/feedback` とは送り先が違う。`/feedback` は Claude Code 本体の不具合を Anthropic へ送る。`/config:plugin-feedback` は、このマーケットプレイスのプラグイン（`aidd`・`config`・`project`）の不具合・改善案をこのリポジトリの Issue にする。
+`/config:plugin-feedback` は、標準の `/feedback` とは送り先が違う。`/feedback` は Claude Code 本体の不具合を Anthropic へ送る。`/config:plugin-feedback` は、このマーケットプレイスのプラグイン（`aidd`・`config`・`project`）の不具合・改善案をこのリポジトリの Issue にする。
 
 ## 起票の提案
 
@@ -87,12 +84,6 @@ config/
     │   ├── uninstall.md       # ガードと操作の決まりの取り外し
     │   └── scripts/
     │       └── guard-desktop.js  # アプリを閉じる操作を確認に回すフック（~/.claude/desktop-guard/ へコピーして使う）
-    ├── conflicts/
-    │   ├── SKILL.md
-    │   ├── checks.md          # 点検する観点とスクリプトの出力
-    │   ├── output-format.md   # レポートの形
-    │   └── scripts/
-    │       └── conflicts.js   # 衝突・重複・書き方の誤りを JSON で出力する点検スクリプト
     ├── plugin-feedback/
     │   ├── SKILL.md
     │   ├── references/
@@ -134,7 +125,6 @@ config/
   - アプリの操作は、リポジトリの専用の手段（`CLAUDE.md` の決まり・MCP・スキルなど）を優先し、無いときに agent-desktop を使う決まりにする。専用の手段には、そのアプリに合わせた手順と注意が入っているため。決まりは、`setup-global` と同じく、印で囲んだ節として足す
 - **既存の設定は承認なしに上書きしない**（[P1](../../docs/policies/p01-operation-boundary.md)）。`setup-global` は変更前後の値を表で見せてから書き込む
 - **`~/.claude/CLAUDE.md` には、印で囲んだ節だけを足す**。CLAUDE.md は利用者が自由に書く文書で、設定のキーのように値を比べられない。そのため、開始・終了の印の間だけを同梱の文面（`setup-global` は `browser-rule.md`、`setup-desktop` は `app-rule.md`）と比べ、印の外には触れない。利用者が手で書いた指示を消さず、再実行で「同一・未設定・異なる」を判定できるようにするため。印が壊れているときは書かない
-- **`conflicts` は読み取り専用**。修正案は出すが、設定ファイルは書き換えない。`~/.claude.json` は認証情報を含むため、スクリプトが MCP の起動方法だけを抜き出して渡す
 - **起票の提案は SessionStart フックで入れる**。SessionStart の出力はそのまま Claude の文脈に入り、プラグインと一緒に更新・削除される。ほかの方法は次の理由で採らない
   - SessionEnd フック：出力が Claude にもユーザーにも届かない
   - Stop フック：毎ターン発火し、作業に割り込む
