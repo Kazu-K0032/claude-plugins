@@ -239,6 +239,32 @@ async function lookUpSkillLink(
 }
 
 /**
+ * 詳細の節のボタンをクリックできるか。会話の中のボタンはキーボードで押せないので、できないときは畳まない
+ * @param $ - フックが受け取った engine のインターフェース
+ * @param surface - 描く先
+ * @param isFullscreen - 全画面表示か。分からなければ undefined
+ * @returns 全画面でない端末と、マウスかクリックを無効にした端末では false
+ */
+async function canClickDetail(
+  $: Pick<CoreEngineInterface, 'env'>,
+  surface: string,
+  isFullscreen: boolean | undefined,
+): Promise<boolean> {
+  if (surface !== 'terminal') {
+    return true
+  }
+  if (isFullscreen === false) {
+    return false
+  }
+  const disabled = await Promise.all([
+    $.env.get('CLAUDE_CODE_DISABLE_MOUSE'),
+    $.env.get('CLAUDE_CODE_DISABLE_MOUSE_CLICKS'),
+  ])
+
+  return !disabled.some(value => value !== undefined && !['', '0', 'false'].includes(value.toLowerCase()))
+}
+
+/**
  * ボタンのサイドバーを開き、入力欄の上の帯を描き直す（サイドバーに置けたら帯を消すため）
  * @param $ - フックが受け取った engine のインターフェース
  */
@@ -269,7 +295,7 @@ const GUIDE_TEXT = [
   '説明・調査結果・作業報告など内容のある応答は、次の見出しをこの順で置いて書く。要点だけを書き、節の間で同じ内容を繰り返さない。',
   '1. `### 簡潔版`: 100〜150 文字。読み手は専門知識のない人。専門用語やコードの名前を使わず、何が起きたか・何をしたか・どうなったかを平易な言葉で書く',
   '2. `### 概要`: 読み手は開発者。箇条書きで最大 5 項目、1 項目は 1 文にし、結論と判断に要ることだけを書く。ファイル名・コードの名前・用語は言い換えずにそのまま使う',
-  '3. `### 詳細`: 概要に入らない説明（ファイル・コード・設計判断の具体的な中身）があるときだけ置く。読み手がクリックするまで閉じて表示するため、判断に要ることと ❌ の行はここに入れない',
+  '3. `### 詳細`: 概要に入らない説明（ファイル・コード・設計判断の具体的な中身）があるときだけ置く。読み手がクリックするまで閉じて表示するため、判断に要ることと ❌ の行はここに入れない。中を区切る見出しは `####` にする（`###` 以上の見出しで詳細が終わるため）',
   '4. `### 変えた設定`: 利用者の環境で効く設定（`settings.json`・権限・フック・環境変数・入れたスキル・mod・`CLAUDE.md`・`.claude/rules/`・MCP など）を変えたときだけ置く。変えたファイル・何をどう変えたか・効く範囲・いつ効くか・反映に要る操作・止め方と戻し方を、1 項目 1 行の箇条書きで書く。あとで効いているかを確かめられるようにするため。プラグインやスキルの元のファイルを編集するだけのときは置かない',
   '5. `### まとめ`: 専門用語やコードの名前を使わない 1〜2 文。概要を踏まえて一番の要点に絞り、利用者から見て何がどうなるかの場面が浮かぶように書く。簡潔版の言い直しにしない',
   '6. `## 次アクション`: 必要なときだけ、応答の最後に置く。ユーザーがすること（コマンドの実行・判断・確認）や、続けて Claude ができる作業があるときに、誰が何をするかを 1 行ずつ、1〜3 項目の箇条書きで書く。各項目は「あなた：」か「Claude：」で始める。Claude の項目は、入力欄の候補にそのまま入り、利用者が Tab で取り込んで送るため、「〜して」の形で、かぎ括弧（「」・『』）や引用符で囲まずに書く。対象のファイル・Issue・PR の番号を含め、何をするかが 1 文で分かる依頼文にする。選んでもらう選択肢もここに置く。することが無ければ置かない。ほかの部分と同じ内容を繰り返さない',
@@ -285,7 +311,7 @@ const GUIDE_TEXT = [
   '',
   '# 応答の色分け',
   'チャットの応答本文では、次の記法で箇所に色を付ける。端末では赤や緑で表示される。',
-  '- 結論・まとめの文: 行頭を「✅ 」で始める（赤の太字。1 応答に 1〜2 行まで）',
+  '- 結論の文: 行頭を「✅ 」で始める（赤の太字。1 応答に 1〜2 行まで）',
   '- 禁止事項・注意点: 行頭を「❌ 【分類】」で始め、文末に「（例：…）」で具体例を 1 つ添える（赤。分類のラベルは太字）。分類は次のどれか:',
   '  - 【禁止】: してはいけないこと（データを壊す・取り返しがつかない・規約に反する操作など）',
   '  - 【警告】: まだやっていないこと、注意すべきこと（未実施の作業、誤解しやすい挙動など）',
@@ -559,11 +585,12 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    // 全画面でない端末はクリックが届かず、閉じると開けないので、詳細の節を畳まない
-    const canPress = !(e.surface === 'terminal' && e.viewport?.isFullscreen === false)
-    const split = canPress ? splitSection(e.props.text, DETAIL_TITLE) : null
-    // 応答カスタムが OFF なら、モデルがたまたま書いた「詳細」の見出しを畳まない
-    const detail = split !== null && (await readCustomized($)) ? split : null
+    const split = splitSection(e.props.text, DETAIL_TITLE)
+    // クリックできないと閉じた詳細を開けないので畳まない。応答カスタムが OFF のときも、
+    // モデルがたまたま書いた「詳細」の見出しを畳まない
+    const isFoldable =
+      split !== null && (await readCustomized($)) && (await canClickDetail($, e.surface, e.viewport?.isFullscreen))
+    const detail = isFoldable ? split : null
     const blocks = parse(detail === null ? e.props.text : detail.before)
     const bodyBlocks = detail === null ? [] : parse(detail.body)
     const afterBlocks = detail === null ? [] : parse(detail.after)

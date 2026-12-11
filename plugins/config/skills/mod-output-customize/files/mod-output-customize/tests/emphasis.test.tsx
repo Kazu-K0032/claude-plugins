@@ -217,6 +217,7 @@ test('端末に描く実行ではプロンプトに記法の説明を文脈と�
         block.includes('100〜150 文字') &&
         block.includes('箇条書きで最大 5 項目') &&
         block.includes('`### 詳細`') &&
+        block.includes('中を区切る見出しは `####`') &&
         block.indexOf('5. `### まとめ`') !== -1 &&
         block.indexOf('5. `### まとめ`') < block.indexOf('6. `## 次アクション`'),
     ),

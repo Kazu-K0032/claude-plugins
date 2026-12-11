@@ -10,6 +10,7 @@ const SURFACES = ['terminal', 'desktop'] as const
 
 test('詳細の節は閉じて描き、押すと開閉する', async ($, on) => {
   on('store.get', () => ({ value: undefined }))
+  on('env.get', () => ({ value: undefined }))
 
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
@@ -81,3 +82,42 @@ test('全画面でない端末は押せないので、詳細の節を畳まな�
   expect(await ui.find({ type: 'Button' })).toBeUndefined()
   await ui.unmount()
 })
+
+test('開閉は返答ごとに別々で、片方を開いても他方は閉じたまま', async ($, on) => {
+  on('store.get', () => ({ value: undefined }))
+  const mount = (requestId: string) =>
+    $.ui.mount({ plugin: 'mod-output-customize', surface: 'desktop', component: 'AssistantMessage', requestId, props: REPLY })
+  const first = await mount('reply-1')
+  const second = await mount('reply-2')
+
+  await first.press({ key: 'toggle-detail' })
+
+  expect(await first.find({ type: 'Markdown', text: /細かい説明/ })).toBeDefined()
+  expect(await second.find({ type: 'Markdown', text: /細かい説明/ })).toBeUndefined()
+
+  await first.unmount()
+  await second.unmount()
+})
+
+for (const name of ['CLAUDE_CODE_DISABLE_MOUSE', 'CLAUDE_CODE_DISABLE_MOUSE_CLICKS']) {
+  test(`${name} を設定した端末は押せないので、詳細の節を畳まない`, async ($, on) => {
+    on('store.get', () => ({ value: undefined }))
+    on('env.get', (_$, e) => ({ value: e.name === name ? '1' : undefined }))
+    on('ui.render', { component: 'AssistantMessage' }, ($, e) => {
+      const { Text } = $.ui.resolve(e)
+      return <Text>{e.props.text}</Text>
+    })
+
+    const ui = await $.ui.mount({
+      plugin: 'mod-output-customize',
+      surface: 'terminal',
+      component: 'AssistantMessage',
+      viewport: { columns: 100, rows: 30, isFullscreen: true },
+      props: REPLY,
+    })
+
+    expect(await ui.find({ type: 'Text', text: /細かい説明/ })).toBeDefined()
+    expect(await ui.find({ type: 'Button' })).toBeUndefined()
+    await ui.unmount()
+  })
+}
