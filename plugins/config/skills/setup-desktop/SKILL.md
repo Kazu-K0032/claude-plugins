@@ -43,7 +43,7 @@ Claude が [agent-desktop](https://github.com/vercel-labs/agent-desktop) でア�
 
 ### 1. 現状を確認する
 
-1. `node --version` を実行し、Node.js 18 以上が使えることを確かめる。使えなければ何も変えず、Node.js のインストールを案内する。フックが動かないと、Alt+F4 が確認なしで通るため
+1. `node --version` を実行し、Node.js 18 以上が使えることを確かめる。使えなければ何も変えず、Node.js のインストールを案内する。フックが動かないと、終了のキー（Alt+F4 など）が確認なしで通るため
 1. `command -v agent-desktop`（PowerShell では `Get-Command agent-desktop`）で、本体があるかを調べる。あれば `agent-desktop status` で、動くかと OS の権限を確かめる。権限が足りなければ、`agent-desktop.md` の「OS の権限が足りない場合」に従って案内する
 1. `claude mcp get agent-desktop` で、MCP の登録があるかを調べる。別の名前の登録は、次のコマンドで探す。一覧の全体は出さない。ほかのサーバーの行に、トークン入りの URL があることがあるため
 
@@ -66,12 +66,16 @@ Claude が [agent-desktop](https://github.com/vercel-labs/agent-desktop) でア�
 
 ### 3. 変更計画を示して承認を得る（必須）
 
-足りない項目を表で示し、どれを設定するかを聞く。MCP の登録は任意だと添える。あわせて、当てはまるものを伝える。
+足りない項目と「異なる」項目を表で示し、どれを設定するかを聞く。MCP の登録は任意だと添える。
+
+「異なる」項目は、今の内容と置き換え後の内容の違いを示し（スクリプトは手順 1 の差分）、置き換えるか据え置くかを項目ごとに選んでもらう。手で直した内容を、知らないうちに消さないため。
+
+あわせて、当てはまるものを伝える。
 
 - 本体を入れる場合：実行するコマンド
 - 別の名前の MCP 登録がある場合：その名前の操作にもガードを足すこと。`agent-desktop` の名前では重ねて登録しないこと
 - 座標のマウス操作は拒否になり、座標でしか押せない画面は操作できなくなること
-- `settings.json` に `disableAllHooks: true` がある場合：フックは動かず、Alt+F4 が確認なしで通ること
+- `settings.json` に `disableAllHooks: true` がある場合：フックは動かず、終了のキー（Alt+F4 など）が確認なしで通ること
 
 ### 4. 設定する
 

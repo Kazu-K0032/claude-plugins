@@ -10,7 +10,7 @@
 | --- | --- |
 | `/config:setup-global` | `~/.claude/settings.json` に 2 行のステータスラインと日本語での応答（`language`）を設定。`~/.claude/CLAUDE.md` に、Claude in Chrome で複数のブラウザがつながっているとき呼び出し側の PC のブラウザを使う決まり（`instructions`）を、印で囲んだ節として足す。`--instructions-only` で、この決まりだけを扱える |
 | `/config:setup-notify` | 応答の完了・API エラーでの中断・入力待ちを PC の通知で知らせるフックを、`~/.claude/settings.json` に足す。送り先を設定すれば、[ntfy](https://ntfy.sh/) でスマホにも届く。`--off`・`--on` で一時停止と再開（`--done-only` などで 1 種類に絞れる）、`--uninstall` で取り外し |
-| `/config:setup-desktop` | Claude がアプリを操作する準備をする。[agent-desktop](https://github.com/vercel-labs/agent-desktop) の導入（MCP への登録は任意）、アプリを閉じる操作（終了・Alt+F4）を実行前の確認にして座標のマウス操作を拒否するガード、リポジトリの専用の手段を優先する決まり（`~/.claude/CLAUDE.md`）を入れる。`--uninstall` でガードと決まりを取り外し。止まらない操作は [install.md](skills/setup-desktop/install.md#止まるもの止まらないもの) |
+| `/config:setup-desktop` | Claude がアプリを操作する準備をする。[agent-desktop](https://github.com/vercel-labs/agent-desktop) の導入（MCP への登録は任意）、アプリを閉じる操作（終了・Alt+F4・Cmd+Q）を実行前の確認にして座標のマウス操作を拒否するガード、リポジトリの専用の手段を優先する決まり（`~/.claude/CLAUDE.md`）を入れる。`--uninstall` でガードと決まりを取り外し。止まらない操作は [install.md](skills/setup-desktop/install.md#止まるもの止まらないもの) |
 | `/config:conflicts` | settings.json の各スコープ・権限ルール・フック・MCP サーバー・スキル・CLAUDE.md を横断して、衝突・重複を点検 |
 | `/config:plugin-feedback` | セッション中に見つけた、このマーケットプレイスのプラグインの不具合・改善案を、下書きの承認後に `Kazu-K0032/claude-plugins` の Issue にする（関連する Issue があればコメントで追記。承認は省くこともできる）。下書きの前に、同じ件の Issue の状況と、方針とのずれを伝える |
 | `/config:mod-output-customize` | サイドバーのボタンで、応答の書き方・読み取り専用のチャットモードを切り替える mod を `~/.claude/mods/` に入れる。この mod は、`aidd`・`config`・`project` のスキルの実行時に、その `SKILL.md` へのリンクも出す。詳細は [README](skills/mod-output-customize/README.md) |
@@ -127,7 +127,7 @@ config/
   - `setup-global` に含めない。通知は要る人と要らない人が分かれ、`setup-global` の本文が長さの上限（[P9](../../docs/policies/p09-readable-ai-docs.md)）の近くにあるため
   - スマホへ送るのは決まった文だけで、会話の内容やフォルダ名は送らない。送り先の URL は、知る人なら誰でも読み書きできるため、利用者が自分で書き、スキルは読まない
 - **デスクトップ操作のセットアップは、ユーザー全体の設定に入れる**。agent-desktop は、どのリポジトリで作業していても同じ PC のアプリに届き、VS Code が閉じるとセッションごと止まるため。agent-desktop が無い PC に入れても、当たる操作が無く、何も起きない
-  - 権限ルール（ask・deny）で書けるものはルールにし、引数の中身で決まるもの（Alt+F4・一括実行の中身）だけをフックで見る。ルールは MCP のツールの引数を見られないため
+  - 権限ルール（ask・deny）で書けるものはルールにし、ルールで当たらないもの（引数の中身で決まる終了のキーと一括実行の中身、`agent-desktop.exe`・`npx`・パス指定で呼ぶ形）はフックで見る。ルールは MCP のツールの引数を見られず、決まった書き出しのコマンドにしか当たらないため
   - 座標のマウス操作は、確認ではなく拒否にする。座標だけの入力は、前面にある別のアプリに届き、確認の画面を見ても届く先が分からないため
   - `setup-global` に含めない。agent-desktop を使わない人には要らず、座標でしか押せない画面を操作できなくなるため
   - 本体の導入と MCP の登録は、ガードを入れた後にする。操作できるのに止まらない時間を作らないため

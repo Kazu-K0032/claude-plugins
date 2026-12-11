@@ -2,13 +2,23 @@
 
 手順 2 で状態を判定するとき、手順 4 でガードと決まりを設定するとき、手順 5 で確かめて止まる範囲を伝えるときに読む。ユーザーの `settings.json` ではプラグインの場所を表す変数が展開されないため、同梱版を `~/.claude/desktop-guard/` にコピーして使う。
 
+## 目次
+
+- 判定
+- スクリプトを配置する
+- 設定を足す
+- 別の名前の MCP 登録がある場合
+- 操作の決まりを足す
+- 動作を確かめる
+- 止まるもの・止まらないもの
+
 ## 判定
 
 | 項目 | 同一 | 未設定 | 異なる |
 | --- | --- | --- | --- |
 | `guard-desktop.js` | 同梱版と差分なし | ファイルが無い | 差分あり |
 | ask・deny | 下の行がすべてある | 下の行が 1 つも無い | 一部だけある（足りない行を足す） |
-| フック | `matcher` と `hooks` の中身が下と同じ | `args` か `command` に `desktop-guard/guard-desktop.js` を含む項目が無い | 含む項目はあるが、下と違う |
+| フック | `matcher` に下の名前がすべてあり、`hooks` の中身が下と同じ（`matcher` に別の名前の MCP が多いだけなら同一） | `args` か `command` に `desktop-guard/guard-desktop.js` を含む項目が無い | 含む項目はあるが、下と違う |
 | 操作の決まり（`~/.claude/CLAUDE.md`） | 印が 1 組あり、中身が `app-rule.md` と同じ | ファイルが無い、または印が無い | 印が 1 組あり、中身が違う |
 
 別の名前の MCP 登録があるときは、「別の名前の MCP 登録がある場合」の行と `matcher` も含めて比べる。
@@ -67,7 +77,8 @@ node -p "require('path').join(require('os').homedir(), '.claude', 'desktop-guard
 ```
 
 - 配列にほかの項目があれば、残したまま末尾に足す
-- フックが「異なる」なら、`desktop-guard/guard-desktop.js` を含む項目だけを置き換える
+- フックが「異なる」で、置き換えを選ばれたら、`desktop-guard/guard-desktop.js` を含む項目だけを置き換える
+- 置き換えるときは、今の `matcher` にある別の名前の `mcp__<名前>__desktop_press`・`mcp__<名前>__desktop_batch` を残す。別のフォルダで足した名前は、今の `claude mcp list` に出ないことがあり、消すとその操作が確認なしで通るため
 - `settings.json` が無ければ、上の内容で作る
 - 書き込んだ後に Read し、JSON として壊れていないことを確かめる
 
@@ -107,14 +118,16 @@ PowerShell では、`'<JSON>' | node "$HOME/.claude/desktop-guard/guard-desktop.
 | 操作 | 扱い |
 | --- | --- |
 | アプリの終了（`close-app`・`desktop_close_app`） | 実行前の確認 |
-| Alt+F4（`press alt+f4`・`desktop_press`） | 実行前の確認 |
+| 終了のキー（Alt+F4・Cmd+Q・Cmd+Option+Esc。Shift などを足した形も。`press`・`desktop_press`） | 実行前の確認 |
 | 座標のマウス操作（`mouse-*`・`desktop_mouse_*`） | 拒否 |
 | 一括実行（`batch`・`desktop_batch`）の中の上の操作 | 同じ扱い |
+| `agent-desktop.exe`・`npx`・パス指定で呼んだ上の操作 | 同じ扱い |
+| `bash -c "..."` などの文字列の中の上の操作 | 実行前の確認 |
 
 次の操作は止まらない。
 
 - `hover`・`drag` の座標指定
-- 閉じるボタンの `click`、`ctrl+w` などほかのキー
+- 閉じるボタンの `click`、`ctrl+w`・`cmd+w` などほかのキー
 - このスキルを実行した後に、別の名前で登録した MCP の操作。ルールとフックはサーバーの名前で当てるため。もう一度実行すると足せる
 - ほかのリポジトリの `.mcp.json` だけにある、別の名前の登録の操作。そのリポジトリでこのスキルを実行しないと見つからないため
-- `bash -c` やスクリプトの中からの実行は、拒否のルールに当たらないことがある
+- スクリプトのファイルの中や、コマンド名を変数に入れた形からの実行
