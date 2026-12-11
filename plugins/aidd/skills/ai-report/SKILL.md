@@ -26,6 +26,7 @@ argument-hint: "[開始日 終了日（任意。省略時は期間を質問す�
 | `${CLAUDE_PLUGIN_ROOT}/references/ai-research.md` | 手順 4 で、提案する機能の仕様を書くとき（未検証の値を断定しない） |
 | `${CLAUDE_PLUGIN_ROOT}/references/plain-language.md` | 手順 4 で、機能名などをかみ砕くとき（平易化の技法） |
 | `${CLAUDE_PLUGIN_ROOT}/skills/ai-report/errors.md` | 単価の調査に失敗した・世代ごとに単価が分かれていたとき、`python3` が動かないとき、定性が「（未記入）」になった・`report` が失敗したとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 本文の `analyze.py`・`output-template.md` と、`output-template.md` が「プラグインの `references/...`」と書いている箇所は、どれも上の表のパスを指す。
 

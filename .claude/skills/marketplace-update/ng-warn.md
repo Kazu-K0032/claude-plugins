@@ -2,6 +2,10 @@
 
 `check.py` が出す NG と WARN を、カテゴリごとにどう直すか・どう判断するかをまとめる。`SKILL.md` の手順 3（NG）と手順 4（WARN）で読む。
 
+## 機械チェックが見るもの
+
+- 見るのは、`plugins/` 配下の全プラグイン（`aidd`・`config`・`project`）、このリポジトリと `plugins/project/skills/init-repo/files/` が配る 2 つの `.claude/settings.json`（deny の `PowerShell(...)` の組・2 つの食い違い）、`.claude/rules/duplicated-files.md` に載っている重複ファイルの組、各スキル（`.claude/skills/` を含む）の入力ヒント（`argument-hint`）と `allowed-tools` の前方一致、`SKILL.md` と規約（`.claude/rules/` と配る規約）の本文の長さ、各プラグインの版（`version`）、`AskUserQuestion` を使うスキルが `ask-no-answer.md` を指しているか
+
 ## NG の直し方
 
 | カテゴリ | 内容 | 直し方 |
@@ -14,6 +18,7 @@
 | `catalog` | スキル名・README の一覧・`marketplace.json` の source がずれている、または `plugins/` 配下のプラグインが `marketplace.json` に登録されていない | 実体に合わせて README か名前を直す。未登録なら `marketplace.json` の `plugins` にエントリを追加する |
 | `template-inventory` | テンプレートを持つスキル（`skills/<スキル名>/files/`）の README にある `files/...` が存在しない、または README が無い | 収録物表か実ファイルのどちらが正かを判断して揃える |
 | `duplicated-files` | 重複ファイルの組の片方が存在しない、または `duplicated-files.md` の `paths` に載っていない | 表と `paths` を実際のパスに合わせる |
+| `ask-no-answer` | `AskUserQuestion` を使うスキル（`SKILL.md`・スキルのフォルダの md・`SKILL.md` が名前で指す `references/` の md のどれかに書かれている）の `SKILL.md` が、参照ファイルの表で `ask-no-answer.md` を指していない。または、指す先がプラグインの `references/` に無い | 参照ファイルの表に `` `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` \| 質問に回答が無いまま返ったとき `` の行を足す。ファイルが無ければ、ほかのプラグインの写しをコピーする（3 つは同じ内容。`duplicated-files.md`）（P13） |
 | `argument-hint` | 入力ヒントの引数が `[]` か `<>` で囲まれていない、`[]` に「（任意。省略時は」が無い、または `<>` に「任意」「省略」がある | `.claude/rules/argument-hint.md` の書き方に直す。省略時の動きは本文を読んで確かめてから書く |
 | `version` | `plugin.json` の版が `X.Y.Z` でない・プラグインの間でそろっていない、`marketplace.json` に版がある。`--base` を付けたときは、`plugins/` を変えたのに版が上がっていない | 3 つの `plugin.json` を同じ版にし、`marketplace.json` から消す。版を上げるのは、リリースの前に版を上げる PR と hotfix だけ（`docs/release.md`） |
 

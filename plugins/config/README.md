@@ -57,6 +57,8 @@ config/
 │   ├── hooks.json           # SessionStart で plugin-feedback.js を実行する（Node.js が無ければ何もしない）
 │   ├── plugin-feedback.js   # 起票の提案の文面と、初回だけのお知らせを出す（CLAUDE_PLUGIN_FEEDBACK=off なら出さない）
 │   └── plugin-feedback.md   # 起票の提案の文面
+├── references/
+│   └── ask-no-answer.md     # AskUserQuestion に回答が無いまま返ったときの進み方（aidd と同じ内容のコピー）
 └── skills/
     ├── setup-global/
     │   ├── SKILL.md

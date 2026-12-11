@@ -23,8 +23,10 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 | `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/viewpoints.md` | 監査で何を見るか（観点・物差し・範囲を絞ったときに見るもの・扱わないもの）を確かめる・説明するとき |
 | `${CLAUDE_PLUGIN_ROOT}/workflows/harness-audit-run.js` | 手順 4・5 で見込みを出すとき。監査の本体。段ごとのモデルと effort は `MODELS`、束ね方は `BATCH`、横断の突合の分け方は `DETECT_GROUP`、体数の上限は `planned` の式と `AGENT_PLAN_LIMIT` が正典 |
 | `${CLAUDE_PLUGIN_ROOT}/references/harness-principles.md` | 手順 6 で Workflow を呼ぶとき。監査の物差しになる、設計思想の要約。本文を Workflow に渡す |
+| `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/run-args.md` | 手順 6 で、Workflow に渡す `args` を作るとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/workflow-unavailable.md` | 手順 1・6 で Workflow が使えないとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/errors.md` | 手順 7 で、戻り値に `stopped` か途中で止まった段があったとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 
@@ -80,20 +82,10 @@ Workflow が `tmp/<ブランチ名>/harness-audit_<yyyymmdd_hhmmss>.md` にレ�
 
 ### 6. Workflow を呼ぶ
 
-`harness-principles.md` を Read し、本文をそのまま `principles` に入れる。Workflow ツールで、`name` に `aidd:harness-audit-run`、`args` に対象の一覧・範囲・要約を渡して呼ぶ。`args` は JSON の値のまま渡す（文字列にしない）。
+`harness-principles.md` を Read し、本文をそのまま `principles` に入れる。Workflow ツールで、`name` に `aidd:harness-audit-run`、`args` に対象の一覧・範囲・要約を渡して呼ぶ。`args` の形は `run-args.md` に従い、JSON の値のまま渡す（文字列にしない）。
 
 `confirmed` は、手順 5 で利用者が続けると選んだときだけ `true` にする。Workflow は、これが無い呼び出しを走らせない。見込みの確認を飛ばした実行を止めるため。`scope` は、手順 2・3 で控えた範囲で、Workflow がレポートの注記に範囲と見ていないものを書くのに使う。
 
-```json
-{
-  "files": [{ "path": "README.md", "bytes": 1820 }, { "path": "docs/README.md", "bytes": 940 }],
-  "principles": "<harness-principles.md の本文>",
-  "scope": { "kind": "diff", "base": "origin/develop", "total": 312 },
-  "confirmed": true
-}
-```
-
-- `scope.kind` は `all`・`diff`・`dir`。差分なら `base` に比べた先、パスなら `paths` にパスの配列を入れる。`total` は全体の件数。手順 5 で「markdown だけ」を選んだときは `markdownOnly` を `true` にする
 - 名前で呼べなければ、`scriptPath` に `${CLAUDE_PLUGIN_ROOT}/workflows/harness-audit-run.js` を渡して呼ぶ
 - どちらでも呼べなければ、`workflow-unavailable.md` に従う
 

@@ -46,5 +46,5 @@
 | [P10](../../docs/policies/p10-template-lifecycle.md) | 雛形は、実物を作ったら削除を提案し、削除は人が行うこと | `init-repo` の `docs/` に雛形を足す・直すとき |
 | [P11](../../docs/policies/p11-options-and-supplements.md) | 動きはオプションで切り替え、自然な言葉の補足は承認の前に示すこと | スキルの引数（「想定している引数」・`argument-hint`）を足す・直すとき |
 | [P12](../../docs/policies/p12-title-category.md) | Issue・PR のタイトルで、変更の種類が一目で分かるようにすること | Issue・PR のタイトルを決める手順、Issue フォーム・ラベルを直すとき |
-| [P13](../../docs/policies/p13-ask-only-for-judgment.md) | 選択肢で聞くのは、人の判断が要る場面だけにすること | スキルの手順で、`AskUserQuestion` を使うか決めるとき |
+| [P13](../../docs/policies/p13-ask-only-for-judgment.md) | 選択肢で聞くのは、人の判断が要る場面だけにすること | スキルの手順で、`AskUserQuestion` を使うか決めるとき、回答が無いまま返ったときの進み方を決めるとき |
 | [P14](../../docs/policies/p14-bot-delegation.md) | bot の PR は、自動でマージしないこと | bot のマージの扱いを直すとき |

@@ -19,6 +19,7 @@ AWS CLI を使うリポジトリの `.claude/` に、Claude が実データを�
 | `${CLAUDE_PLUGIN_ROOT}/references/init-repo-first.md` | 手順 1 の最初 |
 | `${CLAUDE_PLUGIN_ROOT}/skills/aws/settings-additions.md` | 手順 2・3 |
 | `${CLAUDE_PLUGIN_ROOT}/skills/aws/README.md` | 止まる範囲・除外したものを確かめるとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 

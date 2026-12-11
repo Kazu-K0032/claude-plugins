@@ -25,6 +25,7 @@ argument-hint: "[起票したい内容（任意。省略時はこのセッショ
 | `${CLAUDE_PLUGIN_ROOT}/skills/plugin-feedback/references/issue-format.md` | 手順 7 で下書きを作るとき、手順 8 で公開前に点検するとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/plugin-feedback/references/short-body.md` | 手順 7・8 で本文を書くとき・概要の長さを確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/plugin-feedback/scripts/body_length.js` | 手順 8 で本文の文字数を数えるとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 
@@ -56,11 +57,11 @@ argument-hint: "[起票したい内容（任意。省略時はこのセッショ
 
 ### 3. 既存の Issue を探す
 
-語を変えて、クローズ済みも含めて検索し、読んだ Issue を「同じ件」「関連する件」「無関係」に分ける。コマンドと分け方は `existing-issues.md` の「探す」を読む。
+`existing-issues.md` の「探す」に従い、語を変えてクローズ済みも含めて検索し、読んだ Issue を「同じ件」「関連する件」「無関係」に分ける。
 
 ### 4. 同じ件の Issue の状況を伝える
 
-同じ件の Issue があれば、下書きを作る前に、状態ごとの扱いを伝える。無ければ手順 5 へ進む。状態ごとに伝えることとその後は、`existing-issues.md` の「同じ件の Issue の状況」を読む。
+同じ件の Issue があれば、下書きを作る前に、`existing-issues.md` の「同じ件の Issue の状況」に従い、状態ごとの扱いを伝える。無ければ手順 5 へ進む。
 
 ### 5. 方針と照らす
 

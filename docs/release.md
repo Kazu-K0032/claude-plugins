@@ -31,7 +31,7 @@ CI（`.github/workflows/plugin-checks.yml`）が、次の場合に落ちる。
    - `/claude-security scan changes --base origin/main`：セキュリティの問題を見る。MAJOR では effort を `high` にする。コミット済みの変更だけを見る。レポートはリポジトリの直下の `CLAUDE-SECURITY-<日時>/` に出る。`.gitignore` で外してある
 
    前のタグ（例：`v2.1.0`）は `main` 側にあり、`develop` の履歴に無い。分岐点がタグと同じため、`origin/main` と比べる
-1. Issue フォームの「リリース」で、リリースの Issue を作る。`release` ラベルが付く。書き込み権限のある人が作った Issue だけで動き、ほかの人の Issue では何も起きない。`release.yml` は、Issue ができたときか `release` ラベルが付いたときに動く。フォームのラベルは Issue を作った後に付くことがあるため、ラベルが付いたときも受けている
+1. Issue フォームの「リリース」で、リリースの Issue を作る。`release` ラベルが付く。Issue を作った人やラベルを付けた人に書き込み権限が無いと、PR を作る前に失敗する。`release.yml` は、Issue ができたときか `release` ラベルが付いたときに動く。フォームのラベルは Issue を作った後に付くことがあるため、ラベルが付いたときも受けている
 1. `release.yml` が次を行う。終わると、Issue に PR の URL がコメントされる
    - `plugin-checks.yml` と同じ検査を `develop` で動かす
    - `develop` から `release/v<version>` を作る
@@ -41,7 +41,7 @@ CI（`.github/workflows/plugin-checks.yml`）が、次の場合に落ちる。
 
 `main` から `develop` へ戻す PR は要らない。版は `develop` で上げてあるため。
 
-手順 5 の `release.yml` は、同じ Issue では 1 度だけ動く。Issue に `release.yml` の「リリースの PR を作りました」のコメントがあると、ラベルを付け直しても何もしない。`release` ラベルが付いたのに動かなかったときは、ラベルを外して付け直すと、もう一度動く。
+手順 5 の `release.yml` は、同じ Issue では 1 度だけ動く。Issue に `release.yml` の「リリースの PR を作りました」のコメントがあると、ラベルを付け直しても何もしない。`release` ラベルが付いたのに PR ができなかったときは、Actions の「リリース」の実行を開く。`リリースの PR を作り済みかを確かめる` が skipped なら、`if` が false のためログは無く、ラベルを外して付け直すと、もう一度動く。失敗していれば、ログと Issue のコメントに理由がある（書き込み権限が無いときも、ここで失敗する）。
 
 Issue のイベントで動く `release.yml` は、既定のブランチ（`main`）にある版で動く。ラベルが付いたときも動く変更は、それを含むリリースが `main` に入るまで効かない。それまでは、Issue を作る時点で `release` ラベルが付いている必要がある（例：`gh issue create --label release`）。
 

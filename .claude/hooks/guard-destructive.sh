@@ -24,14 +24,20 @@ ask_fallback() {
 trap 'ask_fallback "判定の途中で失敗した"' ERR
 
 # 渡された JSON からコマンド文字列を取り出し、コマンドが無ければ即座に素通りさせる。
-# jq が無いと取り出せないため、JSON 全体に patterns を当て、当たったものだけ承認に回す。全コマンドで承認を求めると、確かめずに承認する癖がつくため。
+# jq が無いときは、"command" の文字列を sed で取り出し、当たったものだけ承認に回す。全コマンドで承認を求めると、確かめずに承認する癖がつくため。
+# JSON 全体に当てると、末尾のオプション（rm a.txt -rf）の後ろに JSON の閉じ括弧が続いて当たらず、ほかの項目にも当たるため、取り出してから当てる。
+# 取り出せないときは、JSON 全体に当てる。判定できないときは止める側に倒すため。
 # JSON の中では改行・タブが \n・\t と書かれ、直後の語とつながるため、空白に戻してから当てる
 input=$(cat)
 if command -v jq >/dev/null 2>&1; then
   command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
   [ -z "$command" ] && exit 0
 else
-  command=$(printf '%s' "$input" | sed 's/\\[nrt]/ /g')
+  command=$(printf '%s' "$input" | sed -nE 's/.*"command"[[:space:]]*:[[:space:]]*"(([^"\]|[\].)*)".*/\1/p')
+  if [ -z "$command" ]; then
+    command=$input
+  fi
+  command=$(printf '%s' "$command" | sed 's/\\[nrt]/ /g')
 fi
 
 # 照合には、引用符・バッククォート・\ を取り除いた文字列を使う。rm "-rf"・"rm" -rf・r\m のように、シェルが同じ語にする形も検出するため
@@ -63,12 +69,13 @@ patterns=(
 # 未追跡ファイルを強制削除する。-f で復元できないファイルが消える
 'git[[:space:]]+clean[[:space:]]+-[a-zA-Z]*f'
 # リモートブランチを強制上書きする。他者のコミットや履歴が失われる
-'git[[:space:]]+push[[:space:]].*(--force|--force-with-lease|-f)'
+# オプションは語として当てる。語の途中で当てると、ブランチ名（issues/12-fix-typo）にも当たるため
+'git[[:space:]]+push[[:space:]]+([^;&|]*[[:space:]])?(-[a-zA-Z]*f[a-zA-Z]*|--force|--force-with-lease(=[^[:space:];&|]*)?)([[:space:]]|$)'
 )
 
 for p in "${patterns[@]}"; do
 if printf '%s' "$normalized" | grep -qiE "$p"; then
-    command -v jq >/dev/null 2>&1 || ask_fallback "jq が無く、コマンドを取り出せなかった。破壊的な操作の可能性がある"
+    command -v jq >/dev/null 2>&1 || ask_fallback "jq が無く、JSON から簡易に取り出したコマンドで判定した。破壊的な操作の可能性がある"
     jq -n --arg cmd "$command" '{
     hookSpecificOutput: {
         hookEventName: "PreToolUse",

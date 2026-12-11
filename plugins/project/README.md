@@ -34,6 +34,7 @@ project/
 │   └── install.sh          # テンプレートを持つ Skill 共通のインストーラ（--skill <Skill 名> でコピー元を切り替える）
 ├── references/
 │   ├── markdown.md         # markdownlint 準拠の書式（aidd と同じ内容のコピー）
+│   ├── ask-no-answer.md    # AskUserQuestion に回答が無いまま返ったときの進み方（aidd と同じ内容のコピー）
 │   ├── install-flow.md     # テンプレートを持つ Skill 共通のコピーの流れ（NEW / SAME / DIFF・--only・衝突の片付け・テンプレートのリンク）
 │   ├── init-repo-first.md  # 技術スタック別の Skill が、先に init-repo を入れるかを聞く手順
 │   └── lint-hook-shapes.md # wordpress・terraform が、Lint のフックの形を見分けて足す手順
@@ -89,4 +90,4 @@ Claude Code の `.claude/rules/`（対象ファイルを開いた時に自動適
 
 ### プラグインをまたぐファイルはコピーで持つ
 
-`references/markdown.md` は `aidd` と同じ内容をこのプラグインにも置いている（理由は [P5](../../docs/policies/p05-standalone-plugin.md)）。片方を直したときは、もう片方も直すかを検討する（このリポジトリの `.claude/rules/duplicated-files.md` が対象のファイルの組を管理する）。
+`references/markdown.md` と `references/ask-no-answer.md` は `aidd` と同じ内容をこのプラグインにも置いている（理由は [P5](../../docs/policies/p05-standalone-plugin.md)）。片方を直したときは、もう片方も直すかを検討する（このリポジトリの `.claude/rules/duplicated-files.md` が対象のファイルの組を管理する）。
