@@ -7,7 +7,7 @@
 | プラグイン | 内容 | 呼び出し例 |
 | --- | --- | --- |
 | [aidd](plugins/aidd/README.md) | AIDD × DocDD の定型作業（ADR・Issue の着手から実装まで・コミット・PR 準備・Issue/PR 更新・技術調査・ドキュメント追従チェック・ハーネス監査・コード監査・利用分析レポート） | `/aidd:adr` |
-| [config](plugins/config/README.md) | ユーザー全体（`~/.claude/`）の Claude Code 設定（ステータスライン・日本語化・ブラウザの選び方の決まり）の導入、作業の完了や入力待ちを知らせる通知フックの導入、設定の衝突・重複の点検、プラグインの不具合・改善案の起票、サイドバーのボタンで応答の書き方とチャットモードを切り替える mod の導入 | `/config:conflicts` |
+| [config](plugins/config/README.md) | ユーザー全体（`~/.claude/`）の Claude Code 設定（ステータスライン・日本語化・ブラウザの選び方の決まり）の導入、作業の完了や入力待ちを知らせる通知フックの導入、Claude がデスクトップのアプリを操作する準備（agent-desktop の導入・アプリを閉じる操作のガード・操作の決まり）、設定の衝突・重複の点検、プラグインの不具合・改善案の起票、サイドバーのボタンで応答の書き方とチャットモードを切り替える mod の導入 | `/config:conflicts` |
 | [project](plugins/project/README.md) | リポジトリ単位の規約・足場（ハーネス設定・GitHub の定型ファイル・ドキュメントの骨組み・技術スタック別の構成と規約）の導入 | `/project:init-repo` |
 
 プラグイン由来の Skill は必ず `/プラグイン名:スキル名` の形で呼び出す。
