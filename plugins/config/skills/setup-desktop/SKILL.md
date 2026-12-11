@@ -24,8 +24,8 @@ Claude が [agent-desktop](https://github.com/vercel-labs/agent-desktop) でア�
 
 | ファイル | いつ読むか |
 | --- | --- |
-| `${CLAUDE_PLUGIN_ROOT}/skills/setup-desktop/install.md` | 手順 2 で判定するとき、手順 4 でガードと決まりを設定するとき、手順 5 で確かめて止まる範囲を伝えるとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/setup-desktop/agent-desktop.md` | 手順 4 で本体を入れるとき、MCP を登録するとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/setup-desktop/install.md` | 手順 2 で判定するとき、手順 4 でガードと決まりを設定するとき、手順 5 で確かめて止まる範囲を伝えるとき。別の名前の MCP 登録が見つかったとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/setup-desktop/agent-desktop.md` | 手順 1 で OS の権限が足りないとき、手順 4 で本体を入れるとき・MCP を登録するとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-desktop/scripts/guard-desktop.js` | ガードのフックの本体。手順 1 で差分を取るとき、手順 4 でコピーするとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-desktop/app-rule.md` | 操作の決まりの文面。手順 2 で比べるとき、手順 4 で足すとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-desktop/uninstall.md` | 引数に `--uninstall` があるとき |
@@ -44,8 +44,15 @@ Claude が [agent-desktop](https://github.com/vercel-labs/agent-desktop) でア�
 ### 1. 現状を確認する
 
 1. `node --version` を実行し、Node.js 18 以上が使えることを確かめる。使えなければ何も変えず、Node.js のインストールを案内する。フックが動かないと、Alt+F4 が確認なしで通るため
-1. `command -v agent-desktop`（PowerShell では `Get-Command agent-desktop`）で、本体があるかを調べる。あれば `agent-desktop status` で、動くかと OS の権限を確かめる
-1. `claude mcp get agent-desktop` で、MCP の登録があるかを調べる
+1. `command -v agent-desktop`（PowerShell では `Get-Command agent-desktop`）で、本体があるかを調べる。あれば `agent-desktop status` で、動くかと OS の権限を確かめる。権限が足りなければ、`agent-desktop.md` の「OS の権限が足りない場合」に従って案内する
+1. `claude mcp get agent-desktop` で、MCP の登録があるかを調べる。別の名前の登録は、次のコマンドで探す。一覧の全体は出さない。ほかのサーバーの行に、トークン入りの URL があることがあるため
+
+    ```bash
+    claude mcp list | grep -i agent-desktop
+    ```
+
+    PowerShell では `claude mcp list | Select-String agent-desktop`。
+
 1. `~/.claude/settings.json` と `~/.claude/CLAUDE.md` を Read する。無ければ新規作成になる
 1. `~/.claude/desktop-guard/guard-desktop.js` が既にあれば、同梱版との差分を取る
 
@@ -55,13 +62,14 @@ Claude が [agent-desktop](https://github.com/vercel-labs/agent-desktop) でア�
 
 ### 2. 状態を判定する
 
-`install.md` の「判定」で、ガードと決まりを「同一・未設定・異なる」に分ける。すべて「同一」で、本体があり、MCP が登録済みなら、そう伝えて**終了する**。
+`install.md` の「判定」で、ガードと決まりを「同一・未設定・異なる」に分ける。すべて「同一」で、本体があり、MCP が（別の名前を含めて）登録済みなら、そう伝えて**終了する**。
 
 ### 3. 変更計画を示して承認を得る（必須）
 
 足りない項目を表で示し、どれを設定するかを聞く。MCP の登録は任意だと添える。あわせて、当てはまるものを伝える。
 
 - 本体を入れる場合：実行するコマンド
+- 別の名前の MCP 登録がある場合：その名前の操作にもガードを足すこと。`agent-desktop` の名前では重ねて登録しないこと
 - 座標のマウス操作は拒否になり、座標でしか押せない画面は操作できなくなること
 - `settings.json` に `disableAllHooks: true` がある場合：フックは動かず、Alt+F4 が確認なしで通ること
 
@@ -81,6 +89,7 @@ Claude が [agent-desktop](https://github.com/vercel-labs/agent-desktop) でア�
 - 項目ごとの結果（設定した / 置き換えた / 据え置いた / 変更なし / 失敗した理由）
 - `install.md` の「止まるもの・止まらないもの」。止まると思い込んだまま任せないようにするため
 - 効くのは新しいセッションから
+- OS の権限が足りないままなら、許可の方法
 - 取り外しは `/config:setup-desktop --uninstall`
 - プラグインの更新後は、再実行すると差分を確認して更新できる
 

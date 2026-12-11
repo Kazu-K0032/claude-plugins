@@ -11,6 +11,8 @@
 | フック | `matcher` と `hooks` の中身が下と同じ | `args` か `command` に `desktop-guard/guard-desktop.js` を含む項目が無い | 含む項目はあるが、下と違う |
 | 操作の決まり（`~/.claude/CLAUDE.md`） | 印が 1 組あり、中身が `app-rule.md` と同じ | ファイルが無い、または印が無い | 印が 1 組あり、中身が違う |
 
+別の名前の MCP 登録があるときは、「別の名前の MCP 登録がある場合」の行と `matcher` も含めて比べる。
+
 操作の決まりの印は、開始が `<!-- setup-desktop:app-operation:start -->`、終了が `<!-- setup-desktop:app-operation:end -->`。片方しか無い・2 組以上ある・順番が逆のときは、書き込まずに、どこがおかしいかを伝える。位置を推測すると、手書きの指示を消すおそれがあるため。
 
 ## スクリプトを配置する
@@ -69,6 +71,18 @@ node -p "require('path').join(require('os').homedir(), '.claude', 'desktop-guard
 - `settings.json` が無ければ、上の内容で作る
 - 書き込んだ後に Read し、JSON として壊れていないことを確かめる
 
+## 別の名前の MCP 登録がある場合
+
+手順 1 の `claude mcp list` で、`agent-desktop` 以外の名前（行の `:` より前）の登録が agent-desktop の `mcp` を起動していたら、その名前の操作にもガードを足す。権限ルールとフックは、サーバーの名前で当てるため。登録は消さず、名前も変えない。利用者がほかの設定でその名前を使っていることがあるため。
+
+`<名前>` を見つけた名前に置き換えて、上の設定に次を足す。フックのスクリプトは、どの名前でもそのまま使える。
+
+```text
+permissions.ask   に足す行        mcp__<名前>__desktop_close_app
+permissions.deny  に足す行        mcp__<名前>__desktop_mouse_*
+フックの matcher の末尾に足す文字  |mcp__<名前>__desktop_press|mcp__<名前>__desktop_batch
+```
+
 ## 操作の決まりを足す
 
 `app-rule.md` の全文（印を含む）を、`~/.claude/CLAUDE.md` に入れる。印の外は利用者が書いた指示のため、触れない。
@@ -101,5 +115,6 @@ PowerShell では、`'<JSON>' | node "$HOME/.claude/desktop-guard/guard-desktop.
 
 - `hover`・`drag` の座標指定
 - 閉じるボタンの `click`、`ctrl+w` などほかのキー
-- MCP サーバーを `agent-desktop` 以外の名前で登録した場合の MCP の操作。ルールとフックはサーバーの名前で当てるため
+- このスキルを実行した後に、別の名前で登録した MCP の操作。ルールとフックはサーバーの名前で当てるため。もう一度実行すると足せる
+- ほかのリポジトリの `.mcp.json` だけにある、別の名前の登録の操作。そのリポジトリでこのスキルを実行しないと見つからないため
 - `bash -c` やスクリプトの中からの実行は、拒否のルールに当たらないことがある

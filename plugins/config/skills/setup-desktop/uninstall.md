@@ -4,7 +4,7 @@
 
 ## 手順
 
-1. `~/.claude/settings.json` を Read し、`install.md` の「設定を足す」にある ask・deny の行と、`command` か `args` に `desktop-guard/guard-desktop.js` を含むフックを探す。Windows のバックスラッシュ区切りも同じとみなす
+1. `~/.claude/settings.json` を Read し、`install.md` の「設定を足す」「別の名前の MCP 登録がある場合」にある ask・deny の行と、`command` か `args` に `desktop-guard/guard-desktop.js` を含むフックを探す。Windows のバックスラッシュ区切りも同じとみなす
 1. `~/.claude/CLAUDE.md` を Read し、`<!-- setup-desktop:app-operation:start -->` から終了の印までの節を探す
 1. 外す行・フック・節を示し、承認を得る。どれも無ければ、入っていないと伝えて手順 5 へ進む
 1. Edit で、その行・フック・節だけを外す。ほかのルール・フック・キーと、印の外は変えない
