@@ -33,6 +33,7 @@ Issue の記述を今のコードと突き合わせ、作業用のブランチ�
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/` の `SKILL.md`・`commit-rule.md`・`output-format.md`・`split-within-file.md`・`ci-run-url.md` | 手順 15 で、コミットメッセージを作るとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/pr-create/` の `SKILL.md`・`pr-body-guide.md`・`verify-comment-template.md`、`${CLAUDE_PLUGIN_ROOT}/references/ai-check-lines.md` | 手順 16 で、PR の下書きを作るとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/issue-start/result-template.md` | 手順 17 で結果を伝えるとき、手順 3 で止めるとき |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 
@@ -45,7 +46,7 @@ Issue の記述を今のコードと突き合わせ、作業用のブランチ�
 
 ## 出力先
 
-`tmp/<ブランチ名>/` の下に書く。ブランチ名の `/` は `-` に置き換える（規約は `aidd` の `README.md` の「ブランチ名の `/` は `-` に置き換える」）。`<ts>` は `date +%Y%m%d_%H%M%S` で取る。
+`tmp/<ブランチ名>/` の下に書く。ブランチ名の `/` は `-` に置き換える。`<ts>` は `date +%Y%m%d_%H%M%S` で取る。
 
 - `issue-start/`：書き換える前の Issue の本文（`<ts>_issue_before.md`。書き換えるたびに残す）、反映する本文（`<ts>_issue.md`）、計画モードに入れなかったときの計画（`<ts>_plan.md`）
 - 直下：PR 本文と検証コメント（`pr-create_<ts>.md`・`pr-verify_<ts>.md`）、点検のレポート（`docs-sync_<ts>.md`）
@@ -84,7 +85,7 @@ Issue の記述を今のコードと突き合わせ、作業用のブランチ�
 
 ### 8. 要件を詰めて計画を作る
 
-`requirements-tree.md` に従い、決めることを依存関係の木にし、前提が決まった問いから回ごとに聞く。問いが尽きたら計画を書き、承認を取る。
+`requirements-tree.md` に従い、決めることを問いにして聞き、計画を書いて承認を取る。
 
 ### 9. Issue に決めた仕様を反映する
 
@@ -96,7 +97,7 @@ Issue の記述を今のコードと突き合わせ、作業用のブランチ�
 
 ### 11. 検査する
 
-`implementation.md` の「検査する」に従い、テスト・Lint・型検査を探して実行する。
+`implementation.md` の「検査する」に従い、検査を実行する。
 
 ### 12. 文書の追従を点検する
 

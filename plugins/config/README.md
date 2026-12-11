@@ -1,6 +1,6 @@
 # config
 
-ユーザー全体（`~/.claude/`）の Claude Code 設定を整える Skill 集。どのリポジトリで作業していても共通の設定（ステータスライン・応答言語・Claude in Chrome のブラウザの選び方の決まり）を入れること、スコープをまたいだ設定の衝突・重複を点検すること、このマーケットプレイスのプラグインで見つけた不具合・改善案を Issue にすること、サイドバーのボタンで応答の書き方とチャットモードを切り替え、スキルの実行時に `SKILL.md` へのリンクを出す mod を入れることを扱う。
+ユーザー全体（`~/.claude/`）の Claude Code 設定を整える Skill 集。どのリポジトリで作業していても共通の設定（ステータスライン・応答言語・Claude in Chrome のブラウザの選び方の決まり）を入れること、作業の完了や入力待ちを通知するフックを入れること、Claude がデスクトップのアプリを操作する準備（agent-desktop の導入・アプリを閉じる操作のガード・操作の決まり）をすること、このマーケットプレイスのプラグインで見つけた不具合・改善案を Issue にすること、サイドバーのボタンで応答の書き方とチャットモードを切り替え、スキルの実行時に `SKILL.md` へのリンクを出す mod を入れることを扱う。
 
 リポジトリ単位の設定（`.claude/`・`.github/` 等）は [project](../project/README.md) の `/project:init-repo` が扱う。例外として、`/config:plugin-feedback` だけは、承認を省く切り替えを作業ディレクトリの `.claude/settings.local.json` に書き込む（理由は「設計上の決めごと」）。
 
@@ -9,13 +9,12 @@
 | スキル | 用途 |
 | --- | --- |
 | `/config:setup-global` | `~/.claude/settings.json` に 2 行のステータスラインと日本語での応答（`language`）を設定。`~/.claude/CLAUDE.md` に、Claude in Chrome で複数のブラウザがつながっているとき呼び出し側の PC のブラウザを使う決まり（`instructions`）を、印で囲んだ節として足す。`--instructions-only` で、この決まりだけを扱える |
-| `/config:conflicts` | settings.json の各スコープ・権限ルール・フック・MCP サーバー・スキル・CLAUDE.md を横断して、衝突・重複を点検 |
+| `/config:setup-notify` | 応答の完了・API エラーでの中断・入力待ちを PC の通知で知らせるフックを、`~/.claude/settings.json` に足す。送り先を設定すれば、[ntfy](https://ntfy.sh/) でスマホにも届く。`--off`・`--on` で一時停止と再開（`--done-only` などで 1 種類に絞れる）、`--uninstall` で取り外し |
+| `/config:setup-desktop` | Claude がアプリを操作する準備をする。[agent-desktop](https://github.com/vercel-labs/agent-desktop) の導入（MCP への登録は任意）、アプリを閉じる操作（終了・Alt+F4・Cmd+Q）を実行前の確認にして座標のマウス操作を拒否するガード、リポジトリの専用の手段を優先する決まり（`~/.claude/CLAUDE.md`）を入れる。`--uninstall` でガードと決まりを取り外し。止まらない操作は [install.md](skills/setup-desktop/install.md#止まるもの止まらないもの) |
 | `/config:plugin-feedback` | セッション中に見つけた、このマーケットプレイスのプラグインの不具合・改善案を、下書きの承認後に `Kazu-K0032/claude-plugins` の Issue にする（関連する Issue があればコメントで追記。承認は省くこともできる）。下書きの前に、同じ件の Issue の状況と、方針とのずれを伝える |
 | `/config:mod-output-customize` | サイドバーのボタンで、応答の書き方・読み取り専用のチャットモードを切り替える mod を `~/.claude/mods/` に入れる。この mod は、`aidd`・`config`・`project` のスキルの実行時に、その `SKILL.md` へのリンクも出す。詳細は [README](skills/mod-output-customize/README.md) |
 
-標準の `/doctor` とは見る観点が違う。`/doctor` はインストールの状態・壊れた設定ファイル・使われていない拡張機能・コンテキストの使用量を点検する。`/config:conflicts` は、スコープ間の上書き・deny に覆われた allow・フックや MCP の重複定義・CLAUDE.md 同士の矛盾など、**設定どうしがぶつかって効いていないもの**と、書き方の誤りで意図したコマンドに一致しない権限ルールを点検する。
-
-`/config:plugin-feedback` も、標準の `/feedback` とは送り先が違う。`/feedback` は Claude Code 本体の不具合を Anthropic へ送る。`/config:plugin-feedback` は、このマーケットプレイスのプラグイン（`aidd`・`config`・`project`）の不具合・改善案をこのリポジトリの Issue にする。
+`/config:plugin-feedback` は、標準の `/feedback` とは送り先が違う。`/feedback` は Claude Code 本体の不具合を Anthropic へ送る。`/config:plugin-feedback` は、このマーケットプレイスのプラグイン（`aidd`・`config`・`project`）の不具合・改善案をこのリポジトリの Issue にする。
 
 ## 起票の提案
 
@@ -58,6 +57,8 @@ config/
 │   ├── hooks.json           # SessionStart で plugin-feedback.js を実行する（Node.js が無ければ何もしない）
 │   ├── plugin-feedback.js   # 起票の提案の文面と、初回だけのお知らせを出す（CLAUDE_PLUGIN_FEEDBACK=off なら出さない）
 │   └── plugin-feedback.md   # 起票の提案の文面
+├── references/
+│   └── ask-no-answer.md     # AskUserQuestion に回答が無いまま返ったときの進み方（aidd と同じ内容のコピー）
 └── skills/
     ├── setup-global/
     │   ├── SKILL.md
@@ -69,12 +70,22 @@ config/
     │   ├── verify.md              # 導入後の動作の確かめ方
     │   └── scripts/
     │       └── statusline.js  # ステータスラインの本体（~/.claude/statusline/ へコピーして使う）
-    ├── conflicts/
+    ├── setup-notify/
     │   ├── SKILL.md
-    │   ├── checks.md          # 点検する観点とスクリプトの出力
-    │   ├── output-format.md   # レポートの形
+    │   ├── install.md         # スクリプトの配置・フックの追加・動作の確かめ方
+    │   ├── control.md         # 通知の一時停止と再開
+    │   ├── uninstall.md       # フックの取り外し
+    │   ├── phone.md           # スマホでの受け取り方
     │   └── scripts/
-    │       └── conflicts.js   # 衝突・重複・書き方の誤りを JSON で出力する点検スクリプト
+    │       └── notify.js      # 通知の本体（~/.claude/notify/ へコピーして使う）
+    ├── setup-desktop/
+    │   ├── SKILL.md
+    │   ├── install.md         # ガード（権限ルールとフック）と操作の決まりの追加・止まる範囲
+    │   ├── agent-desktop.md   # agent-desktop の導入と MCP の登録
+    │   ├── app-rule.md        # CLAUDE.md に足す、アプリの操作の決まりの文面
+    │   ├── uninstall.md       # ガードと操作の決まりの取り外し
+    │   └── scripts/
+    │       └── guard-desktop.js  # アプリを閉じる操作を確認に回すフック（~/.claude/desktop-guard/ へコピーして使う）
     ├── plugin-feedback/
     │   ├── SKILL.md
     │   ├── references/
@@ -103,9 +114,19 @@ config/
 - **mod は config から直接読み込まず、スキルでコピーして入れる**。config を入れた全員に、既定で ON の指示がプロンプトのたびに足されるのを避け、使いたい人だけが入れられるようにする。読み込みは `~/.claude/settings.json` の `env.CLAUDE_CODE_PLUGIN_DIRS` で行い、プラグインの更新後は `/config:mod-output-customize` を再実行してコピーし直す（ステータスラインと同じ）
 - **スキルの手順書へのリンクは、mod で出す**。フックの `systemMessage` はリンクの書式を受け付けず、長い URL がそのまま出るため、mod の `ui.render` でテキストリンクとして描く。リンク先は、入れているプラグインの版のタグ（`~/.claude/plugins/installed_plugins.json` の版から作る）。版が `数字.数字.数字` の形でなければ入れたコミット（`gitCommitSha`）、それも使えなければ `main` を指す。タグはリリースで作られるため、版を上げてもリリース前は開けない。同じプラグインの記録が複数あって動いている版を選べないとき、手元に `SKILL.md` が無い workflow（`pr-review` など）は、リンクを出さない。止めるボタンは付けない（要らなければ mod を外す）
 - **ステータスラインのスクリプトは `~/.claude/` へコピーして使う**。プラグインは `statusLine` を設定できず、ユーザーの `settings.json` では `${CLAUDE_PLUGIN_ROOT}` が展開されないため。プラグインの更新後は `/config:setup-global` を再実行してコピーし直す
+- **通知は `setup-notify` で入れた人にだけ出す**。config の `hooks/hooks.json` に通知のフックを置くと、config を入れた全員に、応答のたびに通知が出るため。スクリプトは、ステータスラインと同じく `~/.claude/` へコピーして使う
+  - 完了の通知には Stop フックを使う。起票の提案（下）で Stop を採らないのは、毎ターン作業に割り込むため。通知のフックは標準出力に何も書かず、Claude の作業の流れを変えない
+  - 毎回の通知が要らない人のために、種類ごとに止められる（`--off --done-only` など）。フックを残したままファイル 1 つで切り替えるため、次の通知から効く
+  - `setup-global` に含めない。通知は要る人と要らない人が分かれ、`setup-global` の本文が長さの上限（[P9](../../docs/policies/p09-readable-ai-docs.md)）の近くにあるため
+  - スマホへ送るのは決まった文だけで、会話の内容やフォルダ名は送らない。送り先の URL は、知る人なら誰でも読み書きできるため、利用者が自分で書き、スキルは読まない
+- **デスクトップ操作のセットアップは、ユーザー全体の設定に入れる**。agent-desktop は、どのリポジトリで作業していても同じ PC のアプリに届き、VS Code が閉じるとセッションごと止まるため。agent-desktop が無い PC に入れても、当たる操作が無く、何も起きない
+  - 権限ルール（ask・deny）で書けるものはルールにし、ルールで当たらないもの（引数の中身で決まる終了のキーと一括実行の中身、`agent-desktop.exe`・`npx`・パス指定で呼ぶ形）はフックで見る。ルールは MCP のツールの引数を見られず、決まった書き出しのコマンドにしか当たらないため
+  - 座標のマウス操作は、確認ではなく拒否にする。座標だけの入力は、前面にある別のアプリに届き、確認の画面を見ても届く先が分からないため
+  - `setup-global` に含めない。agent-desktop を使わない人には要らず、座標でしか押せない画面を操作できなくなるため
+  - 本体の導入と MCP の登録は、ガードを入れた後にする。操作できるのに止まらない時間を作らないため
+  - アプリの操作は、リポジトリの専用の手段（`CLAUDE.md` の決まり・MCP・スキルなど）を優先し、無いときに agent-desktop を使う決まりにする。専用の手段には、そのアプリに合わせた手順と注意が入っているため。決まりは、`setup-global` と同じく、印で囲んだ節として足す
 - **既存の設定は承認なしに上書きしない**（[P1](../../docs/policies/p01-operation-boundary.md)）。`setup-global` は変更前後の値を表で見せてから書き込む
-- **`~/.claude/CLAUDE.md` には、印で囲んだ節だけを足す**。CLAUDE.md は利用者が自由に書く文書で、設定のキーのように値を比べられない。そのため、開始・終了の印の間だけを同梱の文面（`browser-rule.md`）と比べ、印の外には触れない。利用者が手で書いた指示を消さず、再実行で「同一・未設定・異なる」を判定できるようにするため。印が壊れているときは書かない
-- **`conflicts` は読み取り専用**。修正案は出すが、設定ファイルは書き換えない。`~/.claude.json` は認証情報を含むため、スクリプトが MCP の起動方法だけを抜き出して渡す
+- **`~/.claude/CLAUDE.md` には、印で囲んだ節だけを足す**。CLAUDE.md は利用者が自由に書く文書で、設定のキーのように値を比べられない。そのため、開始・終了の印の間だけを同梱の文面（`setup-global` は `browser-rule.md`、`setup-desktop` は `app-rule.md`）と比べ、印の外には触れない。利用者が手で書いた指示を消さず、再実行で「同一・未設定・異なる」を判定できるようにするため。印が壊れているときは書かない
 - **起票の提案は SessionStart フックで入れる**。SessionStart の出力はそのまま Claude の文脈に入り、プラグインと一緒に更新・削除される。ほかの方法は次の理由で採らない
   - SessionEnd フック：出力が Claude にもユーザーにも届かない
   - Stop フック：毎ターン発火し、作業に割り込む

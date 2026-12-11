@@ -198,6 +198,17 @@ test('端末に描く実行ではプロンプトに記法の説明を文脈と�
   expect(drawn.context?.some(block => block.includes('### 簡潔版') && block.includes('## 次アクション'))).toBe(true)
   // 次アクションの Claude の項目は、入力欄の候補にそのまま入るため、かぎ括弧で囲ませない
   expect(drawn.context?.some(block => block.includes('かぎ括弧（「」・『』）や引用符で囲まずに書く'))).toBe(true)
+  // 点検レポートの後は、残りの指摘の件数で決まる依頼文を次アクションに出させる（#320）
+  expect(
+    drawn.context?.some(
+      block =>
+        block.includes('`docs-sync`・`pr-review`・`harness-audit`・`code-audit`') &&
+        block.includes('まだ直していない指摘の件数') &&
+        block.includes('1〜4 件なら「Claude：推奨アクションに対応して」') &&
+        block.includes('5 件以上なら「Claude：high/mediumは対応して。lowは重要度の高い項目は対応して」') &&
+        block.includes('指摘が 0 件のときと、全部直し終えたときは、この依頼文を出さない'),
+    ),
+  ).toBe(true)
   // 人に打ってもらうコマンドは、! を付けて入力欄で打たせ、Claude Code の外で打つものには打つ場所を添えさせる（#209）
   expect(
     drawn.context?.some(
@@ -209,19 +220,51 @@ test('端末に描く実行ではプロンプトに記法の説明を文脈と�
     ),
   ).toBe(true)
   expect(drawn.context?.some(block => block.includes('なぜなら') && block.includes('つまり'))).toBe(true)
-  // 言葉づかい・文の形・書かない内容・読み手は、yomiyasu の知見をこのリポジトリの言葉で書いたもの
+  // 見える部分を短くし、細かい説明は詳細の節に、最後の要点はまとめの節に書かせる（#319）
+  expect(
+    drawn.context?.some(
+      block =>
+        block.includes('節の間で同じ内容を繰り返さない') &&
+        block.includes('100〜150 文字') &&
+        block.includes('箇条書きで最大 5 項目') &&
+        block.includes('`### 詳細`') &&
+        block.includes('中を区切る見出しは `####`') &&
+        block.indexOf('5. `### まとめ`') !== -1 &&
+        block.indexOf('5. `### まとめ`') < block.indexOf('6. `## 次アクション`'),
+    ),
+  ).toBe(true)
+  // レポートのリンクは、閉じて表示する詳細に入れず、概要に書かせる（#330）
+  expect(
+    drawn.context?.some(
+      block =>
+        block.includes('レポートを書き出したときは、そのリンクかパスもここに書く') &&
+        block.includes('レポートのリンクやパスはここに入れない'),
+    ),
+  ).toBe(true)
+  // 言葉づかい・文の形・書かない内容・読み手は、yomiyasu の知見をこのリポジトリの言葉で書いたもの（版は register.tsx のコメント）
   expect(
     drawn.context?.some(
       block =>
         block.includes('# 応答の言葉づかい') &&
         block.includes('比喩の動詞') &&
+        block.includes('「気づかないうちに」') &&
+        block.includes('大げさな名詞') &&
+        block.includes('「結果を確かめる」') &&
+        block.includes('間を作るだけの読点') &&
+        block.includes('主語を述語のすぐ前に置く') &&
         block.includes('1 文の読点は 2 個まで') &&
-        block.includes('作業の結果にない原因・数値を足さない') &&
-        block.includes('定型の結び'),
+        block.includes('作業の結果にない動作主・原因・条件・数値・例を足さず') &&
+        block.includes('定型の結び') &&
+        block.includes('言い直すだけの締めの文'),
     ),
   ).toBe(true)
   expect(
-    drawn.context?.some(block => block.includes('読み手は専門知識のない人') && block.includes('読み手は開発者')),
+    drawn.context?.some(
+      block =>
+        block.includes('読み手は専門知識のない大人') &&
+        block.includes('子ども向けの語尾') &&
+        block.includes('読み手は開発者'),
+    ),
   ).toBe(true)
   expect(
     drawn.context?.some(
@@ -258,6 +301,7 @@ test('応答カスタムのボタンで OFF にすると、記法を使わせな
   expect(submitted.context?.some(block => block.includes('# 応答の言葉づかい'))).toBe(false)
   expect(submitted.context?.some(block => block.includes('# 応答の形式') && block.includes('今回は通常の形式'))).toBe(true)
   expect(submitted.context?.some(block => block.includes('「### 変えた設定」') && block.includes('使わない'))).toBe(true)
+  expect(submitted.context?.some(block => block.includes('「### 詳細」') && block.includes('「### まとめ」'))).toBe(true)
   expect(saved).toEqual([['isCustomized', false]])
 
   await band.unmount()

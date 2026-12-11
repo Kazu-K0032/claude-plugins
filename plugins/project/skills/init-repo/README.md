@@ -100,6 +100,7 @@ bash <plugin>/scripts/install.sh --skill init-repo --apply  # 未存在のファ
 - `pr-checks.yml` のスペルチェックは、`npx` で版を固定した cspell を取得して動かす。版は `files/.github/workflows/pr-checks.yml` と、Skill の候補の洗い出しのコマンド（[tooling.md](tooling.md) の「スペルチェックの除外語」）の 2 か所に書いてある。版を上げるときは両方をそろえる
 - `pr-checks.yml` のワークフローの検査は、`pipx` で版を固定した zizmor を取得して動かす。版は `files/.github/workflows/pr-checks.yml` に書いてあり、Dependabot は上げない。zizmor は、リポジトリ直下の `.github/dependabot.yml` も検査する。`check-workflows.sh` は、ランナーに入っている `yq` と `jq` を使う
 - `label-pr-by-title.yml` は `pull_request_target` で動き、既定のブランチにある版を使う。そのため、既定のブランチに入るまでは動かない。公開リポジトリでは、GitHub が 2026-12-02 から `pull_request_target` を既定で止めるため、Actions のイベントポリシーで許可が要る（[after-install.md](after-install.md) の残作業）
+- 振り返りの Issue フォーム（`aidd_retro.yml`）の点検には、`aidd` と `claude-security` のプラグインが要る。`init-repo` はどちらも入れないため、使う人が入れる
 - `commitlint.config.mjs` は設定だけ。ESM の形式（`.mjs`）のため、`package.json` の `type` に関係なく読み込める。実行には `@commitlint/cli` と `@commitlint/config-conventional` の導入と、`lefthook install` による Git のフックの配線（`lefthook.yml` の `commit-msg` が呼ぶ）が要る。Node のプロジェクトが前提だが、コミット規約の検証は土台の考え方のため配る（[P6](../../../../docs/policies/p06-common-template.md) の例外）
 
 ## 除外したもの
@@ -116,6 +117,7 @@ bash <plugin>/scripts/install.sh --skill init-repo --apply  # 未存在のファ
 | 言語別の実装ルール（HTML / JavaScript / Terraform / テスト等） | 採用技術に依存する。技術スタック別の Skill（`/project:gas`・`/project:terraform` 等）が配るか、必要なリポジトリで `.claude/rules/` に追加する |
 | Terraform の秘匿ファイル（`*.tfvars`・`*.tfstate` 等）の deny と、破壊的なコマンドの検出 | Terraform を使うリポジトリにだけ要る。`/project:terraform` が `settings.json` に deny を足し、`guard-terraform.sh` で止める |
 | clasp の認証情報（`.clasprc.json`）の deny と、`clasp push`・`login` などの検出 | GAS を使うリポジトリにだけ要る。`/project:gas` が `settings.json` に deny を足し、`guard-clasp.sh` で止める |
+| AWS CLI の削除・ログインの deny と、削除のコマンドの検出 | AWS CLI を使うリポジトリにだけ要る。`/project:aws` が `settings.json` に deny を足し、`guard-destructive.sh` に検出を足す |
 | 言語別の Lint・整形のツールの設定（ESLint・stylelint など） | 使うツールはプロジェクトで決める。Skill が既存の設定を探して `lefthook.yml` に足すか、技術スタック別の Skill が足す |
 | 整形のツールの拡張子の改行の指定（`.gitattributes` の `*.js text eol=lf` など） | 拡張子は技術に依る。整形のツールが LF を求めるとき、Skill が `claude-edit` の整形の `glob` と同じ拡張子の行を提案する |
 | PowerShell 版のフック（`.claude/hooks/*.ps1`） | 同じ守りを 2 つの版で保守すると、片方だけが直されて守りがずれる。フックは bash の形だけを配り、Windows では Git for Windows（Git Bash）を入れる。Skill が導入時に使う環境を聞き、要る道具を示す（[setup-questions.md](setup-questions.md) の「想定する環境」。#273） |

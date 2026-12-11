@@ -96,6 +96,7 @@ aidd/
 │   └── body_length.js   # Issue・PR の本文の文字数を数える
 └── references/          # Skill が実行時に読む共通規約
     ├── ai-check-lines.md # PR 本文の「AI を使った確認」の欄
+    ├── ask-no-answer.md # AskUserQuestion に回答が無いまま返ったときの進み方（config・project に同じ内容のコピー）
     ├── base-branch.md   # マージ先（比べるブランチ）の決め方
     ├── pr-template.md   # PR テンプレートの探し方と、規約が求める節（pr-create・issue-pr-sync）
     ├── repo-rules.md    # リポジトリの決まりの探し方（同梱の規約より優先する）

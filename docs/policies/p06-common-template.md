@@ -2,7 +2,7 @@
 
 | 区分 | 内容 |
 | --- | --- |
-| 対象 | `project`（`init-repo`・`gas`・`wordpress`・`terraform`）。「同梱の決まりは既定」は、`aidd`・`project` のスキルと同梱の参照ファイル・雛形 |
+| 対象 | `project`（`init-repo`・`gas`・`wordpress`・`terraform`・`aws`）。「同梱の決まりは既定」は、`aidd`・`project` のスキルと同梱の参照ファイル・雛形 |
 | 例外 | 技術に依るが、`init-repo` が配るものが 4 つある（本文の「技術に依るが配るもの」） |
 | 価値 | [V3](../values/v03-human-judgment.md)・[V5](../values/v05-mechanisms-over-habits.md) |
 
@@ -33,7 +33,7 @@
 
 | 場所 | 足すもの | 例（`gas`） |
 | --- | --- | --- |
-| `.claude/settings.json` | フックと、秘匿ファイルの deny | `guard-clasp.sh`、`.clasprc.json` の deny |
+| `.claude/settings.json` | フックと、秘匿ファイルの deny、外部ツールの破壊的な操作・ログインの deny（[P1](p01-operation-boundary.md)） | `guard-clasp.sh`、`.clasprc.json` の deny（コマンドの deny は `aws` の `aws s3 rm` など） |
 | `.gitignore` | 秘匿ファイル・生成物 | `.clasprc.json` |
 | `lefthook.yml` の `claude-edit` | Lint・整形のツール | |
 | `.claude/hooks/post-edit-lint.sh` の言語別のブロック | Lint（前の版のフックが残る利用先だけ） | |
@@ -69,7 +69,7 @@
 
 ### Q. `init-repo` が配らないファイル（例：ビルドの CI）を、別のスキルで作りたい
 
-`init-repo`・`gas`・`wordpress`・`terraform` の README の「除外したもの」で理由を読み、食い違わないかを確かめる。言語別のルールは技術によって違うため除外しているので、技術別のスキルが配るのは理由に合う。
+`init-repo`・`gas`・`wordpress`・`terraform`・`aws` の README の「除外したもの」で理由を読み、食い違わないかを確かめる。言語別のルールは技術によって違うため除外しているので、技術別のスキルが配るのは理由に合う。
 
 ### Q. リポジトリの決まりが、話題の一部しか決めていない
 

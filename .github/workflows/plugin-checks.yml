@@ -73,6 +73,14 @@ jobs:
         # 利用先に配るテスト（node --test tests/*.test.js）が、配るコードで通ることを確かめる
         run: node --test plugins/project/skills/gas/files/tests/*.test.js
 
+      - name: フックのテスト
+        # guard-destructive.sh の 2 つのコピー（このリポジトリと init-repo の雛形）に、止める入力と通す入力を当てる
+        # ランナーには jq があるため、jq あり・なしの両方の経路を動かす
+        run: |
+          bash .github/scripts/test-guard-destructive.sh \
+            .claude/hooks/guard-destructive.sh \
+            plugins/project/skills/init-repo/files/.claude/hooks/guard-destructive.sh
+
   workflow-check:
     name: ワークフローの検査
     runs-on: ubuntu-latest

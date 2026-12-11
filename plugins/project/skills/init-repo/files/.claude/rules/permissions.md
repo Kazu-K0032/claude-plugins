@@ -40,7 +40,7 @@ Issue・PR・コメント・ブランチの作成は許可している。意図�
 
 - `git remote` は、読み取りも止めている。変更のサブコマンドを並べると、抜けが出やすいため。リモートの URL は `gh repo view` で確かめる
 - `gh release`・`gh ssh-key`・`gh gpg-key` も、同じ理由で読み取り（`view`・`list`）まで止めている。別名（`gh release new`）や、オプションを前に置く形（`gh release -R <リポジトリ> create`）で抜けが出やすいため。読み取りは `gh api` で行う（例：`gh api repos/{owner}/{repo}/releases/latest`・`gh api user/keys`）
-- 外部ツールの禁止は、deny に入れていない。使うツールが決まったら、deny に足す。Terraform と clasp は、`/project:terraform`・`/project:gas` が配るフックで止める
+- 外部ツールの禁止は、deny に入れていない。使うツールが決まったら、deny に足す。Terraform と clasp は、`/project:terraform`・`/project:gas` が配るフックで止める。AWS CLI の削除とログインは、`/project:aws` が deny と `guard-destructive.sh` の検出を足す
 - `attribution` の `commit`・`pr` を空文字にし、コミットと PR の本文に Claude の署名行を付けない。コミットの禁止を外しても、Claude の名前が履歴に残らないようにするため
 
 ## deny を足す・外す場合
@@ -50,7 +50,7 @@ Issue・PR・コメント・ブランチの作成は許可している。意図�
 - GitHub Actions で動く Claude App（Issue のコメントなどで動く bot）に作業ブランチへのコミット・push を任せるときも、このファイルの deny は外さない。ワークフローが、ランナーの中だけで `git commit`・`git push` の deny を外す。マージ・承認・リリースは、bot に任せず人が行う。人が頼んで動き、結果を PR で人が確かめる仕組みのため
 - 実行前の確認（許可プロンプト）を減らしたいだけなら、deny は変えず、`.claude/settings.local.json` の `permissions.allow` に足す
 - 秘匿ファイルの deny（`Read(./.env)` など）は、このリポジトリの秘匿ファイルの置き場所に合わせて足す
-- Terraform の秘匿ファイル（変数の値・state など）の deny は、`/project:terraform` が足す。clasp の認証情報の deny は、`/project:gas` が足す
+- Terraform の秘匿ファイル（変数の値・state など）の deny は、`/project:terraform` が足す。clasp の認証情報の deny は、`/project:gas` が足す。AWS の認証情報の deny は、`/project:aws` が足す
 - deny は、ルールの形に当たるコマンドしか止められない（例：`bash -c 'rm …'` は止まらない）。deny で止まらない操作も、この線引きに従う
 - `Bash(...)` の規則は、PowerShell のツールには効かない。そのため、`git`・`gh` の deny は `PowerShell(...)` の形でも同じ数だけ置く。削除のコマンドは別名（`rm`・`del`・`rmdir`・`rd`・`ri`・`erase`・`Remove-Item`）も置く。足す・外すときは、`Bash(...)` と `PowerShell(...)` の組でそろえる
 - `Bash(...)` の規則は、`Monitor`（コマンドを裏で動かし続けるツール）にも効く。`Monitor` のための deny は足さなくてよい

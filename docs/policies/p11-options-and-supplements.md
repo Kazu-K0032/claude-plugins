@@ -3,7 +3,7 @@
 | 区分 | 内容 |
 | --- | --- |
 | 対象 | `aidd`・`config`・`project` のスキルの引数 |
-| 対象外 | 引数全体が自由に書く中身のスキル（`adr`・`commit`・`research`・`plugin-feedback`・`conflicts`） |
+| 対象外 | 引数全体が自由に書く中身のスキル（`adr`・`commit`・`research`・`plugin-feedback`） |
 | 価値 | [V1](../values/v01-quality-over-speed.md)・[V2](../values/v02-understand-before-accept.md) |
 
 スキルの動き（モード・範囲）は、`--` で始まるオプションで切り替える。Anthropic のマーケットプレイスでよく使われる形に合わせ、自然な言葉からどの動きかを Claude が判断する場面をなくすため。
@@ -19,9 +19,9 @@
 
 - 動きを決めるのは、オプションと、`SKILL.md` の「想定している引数」の表に書いた言い方だけにする。オプションにする前からの言い方（「規約だけ」など）は、同じ扱いとして表に残す
 - 結果がリポジトリの事情（Issue の中身・既存のファイル・要件など）で変わるスキル（`issue-start`・`init-repo`・`gas`・`terraform`・`wordpress`）だけ、自然な言葉を補足として受け付ける。補足をどう読んだかは、承認・確認の手順で示してから使う。書き込む前に見せれば、人がその場で直せるため
-- どこでも同じ結果になるスキルと、補足を手順に渡せないスキル（`setup-global`・`mod-output-customize`・`harness-audit`・`code-audit`）は、オプションだけにする。表に無い指定は使わず、使える指定を示して聞く
+- どこでも同じ結果になるスキルと、補足を手順に渡せないスキル（`setup-global`・`setup-notify`・`setup-desktop`・`mod-output-customize`・`harness-audit`・`code-audit`）は、オプションだけにする。表に無い指定は使わず、使える指定を示して聞く
 - 手順でできない補足と、知らない `--` のオプションは、推測で進めない
-- 引数全体が自由に書く中身のスキル（`adr`・`commit`・`research`・`plugin-feedback`・`conflicts`）は、対象外にする
+- 引数全体が自由に書く中身のスキル（`adr`・`commit`・`research`・`plugin-feedback`）は、対象外にする
 
 ## Q&A
 

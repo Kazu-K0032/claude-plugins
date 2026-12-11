@@ -27,6 +27,7 @@ argument-hint: "[--rules-only | --hooks-only | --src-only（任意。省略時�
 | `${CLAUDE_PLUGIN_ROOT}/skills/gas/after-install.md` | 手順 10 |
 | `${CLAUDE_PLUGIN_ROOT}/skills/gas/README.md` | 収録物・除外したものを確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/markdown.md` | Markdown を書く・直すとき。その規約に従う |
+| `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 

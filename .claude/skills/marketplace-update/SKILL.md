@@ -18,7 +18,7 @@ argument-hint: "[重点的に見たい範囲（任意。省略時はすべての
 | ファイル | いつ読むか |
 | --- | --- |
 | `.claude/skills/marketplace-update/scripts/check.py` | 手順 2 で実行する。NG・WARN が何を見ているかを確かめるときに読む |
-| `.claude/skills/marketplace-update/ng-warn.md` | 手順 3・4 で、カテゴリごとの NG・WARN の直し方と、WARN を残してよい場合を調べるとき |
+| `.claude/skills/marketplace-update/ng-warn.md` | 手順 2 で機械チェックが見る範囲を確かめるとき、手順 3・4 で NG・WARN の直し方と、WARN を残してよい場合を調べるとき |
 | `docs/release.md` | `version` の NG を直すとき（版を上げてよいブランチを確かめる） |
 
 ## 想定している引数
@@ -45,8 +45,7 @@ python .claude/skills/marketplace-update/scripts/check.py
 ```
 
 - `python3` しか無い環境では、そちらで実行する
-- 見るのは、`plugins/` 配下の全プラグイン（`aidd`・`config`・`project`）、このリポジトリと `plugins/project/skills/init-repo/files/` が配る 2 つの `.claude/settings.json`（deny の `PowerShell(...)` の組・2 つの食い違い）、`.claude/rules/duplicated-files.md` に載っている重複ファイルの組、各スキル（`.claude/skills/` を含む）の入力ヒント（`argument-hint`）と `allowed-tools` の前方一致、`SKILL.md` と規約（`.claude/rules/` と配る規約）の本文の長さ、各プラグインの版（`version`）
-- deny との衝突は、`allowed-tools` と、スキルが手順として読む md の本文を見る（範囲は `ng-warn.md` の `deny-conflict`）
+- 見る範囲は、`ng-warn.md` の「機械チェックが見るもの」にある。deny との衝突は、`allowed-tools` と、スキルが手順として読む md の本文を見る
 - 版を上げるブランチ（リリースの前に版を上げる PR と `hotfix/`）と `release/` のブランチでは、`--base origin/main` を付けて版の上げ忘れも見る。先に利用者に `git fetch origin` を頼み、`origin/main` を最新にしておく
 
 ```bash
@@ -80,7 +79,7 @@ WARN を 1 件ずつ直す。直し方と、残してよい場合は、`ng-warn.
 
 ### 6. マニフェストを検証し、テストを動かす
 
-マーケットプレイスと、スキルが同梱する mod を検証し、mod と `gas` のひな形のテストを動かす。mod はマーケットプレイスのプラグインではなく `claude plugin validate .` では読まれないため、mod のフォルダを直接渡す。
+マーケットプレイスと、スキルが同梱する mod を検証し、mod・`gas` のひな形・フックのテストを動かす。mod はマーケットプレイスのプラグインではなく `claude plugin validate .` では読まれないため、mod のフォルダを直接渡す。
 
 ```bash
 MOD=plugins/config/skills/mod-output-customize/files/mod-output-customize
@@ -88,6 +87,7 @@ claude plugin validate --strict .
 claude plugin validate "$MOD"
 claude plugin test "$MOD"
 node --test plugins/project/skills/gas/files/tests/*.test.js
+bash .github/scripts/test-guard-destructive.sh .claude/hooks/guard-destructive.sh plugins/project/skills/init-repo/files/.claude/hooks/guard-destructive.sh
 ```
 
 ### 7. コミットを利用者に任せる
