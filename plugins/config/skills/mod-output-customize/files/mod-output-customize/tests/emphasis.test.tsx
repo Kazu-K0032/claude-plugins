@@ -209,6 +209,18 @@ test('端末に描く実行ではプロンプトに記法の説明を文脈と�
     ),
   ).toBe(true)
   expect(drawn.context?.some(block => block.includes('なぜなら') && block.includes('つまり'))).toBe(true)
+  // 見える部分を短くし、細かい説明は詳細の節に、最後の要点はまとめの節に書かせる（#319）
+  expect(
+    drawn.context?.some(
+      block =>
+        block.includes('節の間で同じ内容を繰り返さない') &&
+        block.includes('100〜150 文字') &&
+        block.includes('箇条書きで最大 5 項目') &&
+        block.includes('`### 詳細`') &&
+        block.indexOf('5. `### まとめ`') !== -1 &&
+        block.indexOf('5. `### まとめ`') < block.indexOf('6. `## 次アクション`'),
+    ),
+  ).toBe(true)
   // 言葉づかい・文の形・書かない内容・読み手は、yomiyasu の知見をこのリポジトリの言葉で書いたもの
   expect(
     drawn.context?.some(
@@ -258,6 +270,7 @@ test('応答カスタムのボタンで OFF にすると、記法を使わせな
   expect(submitted.context?.some(block => block.includes('# 応答の言葉づかい'))).toBe(false)
   expect(submitted.context?.some(block => block.includes('# 応答の形式') && block.includes('今回は通常の形式'))).toBe(true)
   expect(submitted.context?.some(block => block.includes('「### 変えた設定」') && block.includes('使わない'))).toBe(true)
+  expect(submitted.context?.some(block => block.includes('「### 詳細」') && block.includes('「### まとめ」'))).toBe(true)
   expect(saved).toEqual([['isCustomized', false]])
 
   await band.unmount()
