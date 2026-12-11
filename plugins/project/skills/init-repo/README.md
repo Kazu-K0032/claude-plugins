@@ -116,6 +116,7 @@ bash <plugin>/scripts/install.sh --skill init-repo --apply  # 未存在のファ
 | 言語別の実装ルール（HTML / JavaScript / Terraform / テスト等） | 採用技術に依存する。技術スタック別の Skill（`/project:gas`・`/project:terraform` 等）が配るか、必要なリポジトリで `.claude/rules/` に追加する |
 | Terraform の秘匿ファイル（`*.tfvars`・`*.tfstate` 等）の deny と、破壊的なコマンドの検出 | Terraform を使うリポジトリにだけ要る。`/project:terraform` が `settings.json` に deny を足し、`guard-terraform.sh` で止める |
 | clasp の認証情報（`.clasprc.json`）の deny と、`clasp push`・`login` などの検出 | GAS を使うリポジトリにだけ要る。`/project:gas` が `settings.json` に deny を足し、`guard-clasp.sh` で止める |
+| AWS CLI の削除・ログインの deny と、削除のコマンドの検出 | AWS CLI を使うリポジトリにだけ要る。`/project:aws` が `settings.json` に deny を足し、`guard-destructive.sh` に検出を足す |
 | 言語別の Lint・整形のツールの設定（ESLint・stylelint など） | 使うツールはプロジェクトで決める。Skill が既存の設定を探して `lefthook.yml` に足すか、技術スタック別の Skill が足す |
 | 整形のツールの拡張子の改行の指定（`.gitattributes` の `*.js text eol=lf` など） | 拡張子は技術に依る。整形のツールが LF を求めるとき、Skill が `claude-edit` の整形の `glob` と同じ拡張子の行を提案する |
 | PowerShell 版のフック（`.claude/hooks/*.ps1`） | 同じ守りを 2 つの版で保守すると、片方だけが直されて守りがずれる。フックは bash の形だけを配り、Windows では Git for Windows（Git Bash）を入れる。Skill が導入時に使う環境を聞き、要る道具を示す（[setup-questions.md](setup-questions.md) の「想定する環境」。#273） |

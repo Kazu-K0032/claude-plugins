@@ -41,6 +41,7 @@ Claude が実行してよい操作と、人が行う操作の線引きを決め�
 - 線引きと理由は、利用先で読めるよう `.claude/rules/permissions.md` で配る。この方針を変えたら、そちらも直す
 - スキルの操作との対応は [skill-permission-map.md](skill-permission-map.md) にまとめる
 - 外部ツールの禁止は、技術スタック別のスキル（`gas` など）の禁止事項で止める。利用先の Claude にも守らせたいものは、そのスキルがフックを配って止めてよい（`terraform` の `guard-terraform.sh`、`gas` の `guard-clasp.sh`）
+- 外部ツールの破壊的な操作とログインは、そのスキルが承認を得て deny に足してもよい（`aws` の `aws s3 rm`・`aws login` など）。deny はオプションを挟むと当たらないため、抜ける形は `guard-destructive.sh` の `patterns` で確認に回す
 - 技術に依る秘匿ファイル（`*.tfstate`・`.clasprc.json` など）の読み取りの deny も、そのスキルが承認を得て足す
 - コメントで動くワークフローの起動語と、秘密を読める MCP のツールの deny は、利用先で足す。共有・本番の DB への接続の既定を読み取り専用にする設定も同じ。どれもリポジトリごとに違うため
 
