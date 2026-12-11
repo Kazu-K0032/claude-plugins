@@ -1,0 +1,67 @@
+# 足す deny と patterns
+
+`aws` の手順 2・3 で使う。次のうち無いものを足す案を差分で示し、承認を得てから足す。ほかのキー・行と書式は変えない。
+
+## deny
+
+`.claude/settings.json` の `permissions.deny` に、次のうち無い行を足す。削除したデータは戻せず、ログインと認証情報の設定は人が行うため。`Bash(...)` の規則は PowerShell のツールに効かないため、組で置く。
+
+```json
+[
+  "Bash(aws s3 rm *)",
+  "Bash(aws s3 rb *)",
+  "Bash(aws s3 mv *)",
+  "Bash(aws s3api delete-*)",
+  "Bash(aws configure*)",
+  "Bash(aws sso login*)",
+  "Bash(aws login*)",
+  "PowerShell(aws s3 rm *)",
+  "PowerShell(aws s3 rb *)",
+  "PowerShell(aws s3 mv *)",
+  "PowerShell(aws s3api delete-*)",
+  "PowerShell(aws configure*)",
+  "PowerShell(aws sso login*)",
+  "PowerShell(aws login*)",
+  "Read(~/.aws/credentials)",
+  "Read(~/.aws/sso/**)",
+  "Read(~/.aws/cli/cache/**)"
+]
+```
+
+## patterns
+
+`.claude/hooks/guard-destructive.sh` の `patterns=(` の配列の末尾（閉じる `)` の直前）に、次のうち無いパターンを、コメントごと足す。当たったコマンドは、実行前の確認になる。deny は `aws --profile prod s3 rm` のようにオプションを挟むと当たらないため、ここで拾う。
+
+```bash
+# S3 の削除・移動。--profile などのオプションを挟んだ形も拾う
+'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?s3[[:space:]]+(rm|rb|mv)([[:space:]]|$)'
+# --delete 付きの aws s3 sync。送り先にあって送り元に無いファイルが消える
+'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?s3[[:space:]]+sync[^;&|]*--delete'
+# 各サービスの削除（delete-*・terminate-*）。消したリソースは戻せない
+'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?[a-z0-9-]+[[:space:]]+(delete|terminate)-'
+# ログインと認証情報の設定。どのアカウントを操作するかは人が決める
+'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?(configure|login|sso[[:space:]]+login)([[:space:]]|$)'
+```
+
+## フックの配線を確かめる
+
+`guard-destructive.sh` は、`.claude/settings.json` の `hooks.PreToolUse` に登録されていないと動かない。
+
+- 登録の `matcher` が `"Bash"`・`"Bash|PowerShell"`（古い `init-repo` の形）なら、`"Bash|PowerShell|Monitor"` に直す案も差分に入れる。足りないと、PowerShell のツールや `Monitor` で打った `aws` を見逃すため
+- 登録が無ければ、`"matcher": "Bash|PowerShell|Monitor"` で次を足す案を差分に入れる
+
+```json
+{
+  "type": "command",
+  "command": "bash .claude/hooks/guard-destructive.sh"
+}
+```
+
+## ファイルが無い場合
+
+どちらのファイルも作らない。あとで `/project:init-repo` を入れると衝突するため。
+
+| 無いもの | 扱い |
+| --- | --- |
+| `.claude/settings.json` | deny を足さず、上の定義と `/project:init-repo` を伝える |
+| `.claude/hooks/guard-destructive.sh` | patterns とフックの登録を足さず、オプションを挟んだ形とほかのサービスの削除が止まらないことを伝える |

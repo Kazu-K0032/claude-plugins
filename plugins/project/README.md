@@ -12,6 +12,7 @@
 | [`/project:gas`](skills/gas/README.md) | Google Apps Script の `src/` 構成（`_main.js`・`constants.js`・`utils.js`・`trigger.js`・`menu.js`）とテストと clasp の設定、Claude に `clasp push` などをさせないフック、GAS の実装規約を導入 |
 | [`/project:wordpress`](skills/wordpress/README.md) | WordPress の `wordpress/wp-content/` 構成（クラシックテーマの最小構成・mu-plugins）と Docker のローカル環境・PHP の Lint（phpcs）の設定、WordPress の実装規約を導入 |
 | [`/project:terraform`](skills/terraform/README.md) | Terraform の `infra/` 構成（環境ごとの設定 `stg`・`prod` と `modules/`）、Claude に apply などをさせないフック、Terraform の実装規約を導入 |
+| [`/project:aws`](skills/aws/README.md) | AWS CLI の削除・ログインを Claude にさせない deny と、ほかのサービスの削除などを実行前の確認に回す検出を、既存の `.claude/` に追加 |
 
 技術スタック別の Skill は、土台を入れた後に重ねて使う想定。たとえば GAS のリポジトリでは `/project:init-repo` → `/project:gas` の順に実行する。`init-repo` は最後に、続けて使う Skill を聞く。技術スタック別の Skill は、土台（`.claude/settings.json`）が無ければ、先に `init-repo` を実行するかを聞く。どの Skill も手動でのみ呼ぶ（`disable-model-invocation: true`）ため、使わない技術スタックの Skill が入っていてもコンテキストを消費しない。
 
@@ -53,11 +54,15 @@ project/
     │   ├── README.md
     │   ├── adr/            # 利用先の ADR の置き場所へ書く ADR の元
     │   └── files/
-    └── terraform/
+    ├── terraform/
+    │   ├── SKILL.md
+    │   ├── *.md
+    │   ├── README.md
+    │   └── files/
+    └── aws/                # テンプレートをコピーしないため、files/ が無い
         ├── SKILL.md
         ├── *.md
-        ├── README.md
-        └── files/
+        └── README.md
 ```
 
 `SKILL.md` には手順の本筋だけを書き、細部（判定の表・マージ方針・フックに足す定義・導入後にやること）は同じフォルダの参照ファイルか `references/` に分ける。`SKILL.md` の「参照ファイル」の表から 1 段で指し、いつ読むかを書く（[P9](../../docs/policies/p09-readable-ai-docs.md)）。
@@ -80,7 +85,7 @@ Claude Code の `.claude/rules/`（対象ファイルを開いた時に自動適
 
 テンプレートを持つ Skill は、`skills/<Skill 名>/files/` にコピー元を置き、`scripts/install.sh --skill <Skill 名>` で導入する。状態判定（NEW / SAME / DIFF）と「既存ファイルは `--only` の明示指定なしに上書きしない」動き（[P1](../../docs/policies/p01-operation-boundary.md)）を、全 Skill で揃えるため。
 
-技術スタック別の Skill を足すときは、`skills/<Skill 名>/` に `SKILL.md`・`README.md`（`files/...` の収録物表）・`files/` を置く。コピーや衝突の片付けなど、4 つの Skill で重なる手順は `references/`（`install-flow.md`・`init-repo-first.md`・`lint-hook-shapes.md`）を使う。
+技術スタック別の Skill を足すときは、`skills/<Skill 名>/` に `SKILL.md`・`README.md`（`files/...` の収録物表）・`files/` を置く。既存のファイルに行を足すだけの Skill（`aws`）は、`files/` を置かない。コピーや衝突の片付けなど、4 つの Skill で重なる手順は `references/`（`install-flow.md`・`init-repo-first.md`・`lint-hook-shapes.md`）を使う。
 
 ### プラグインをまたぐファイルはコピーで持つ
 

@@ -1,6 +1,6 @@
 # 先に init-repo を入れるかを聞く
 
-技術スタック別のスキル（`gas`・`wordpress`・`terraform`）が、手順 1 の最初に使う。土台（`/project:init-repo`）は必須ではないが、無いと入らないものがあるため、先に入れるかを聞く。
+技術スタック別のスキル（`gas`・`wordpress`・`terraform`・`aws`）が、手順 1 の最初に使う。土台（`/project:init-repo`）は必須ではないが、無いと入らないものがあるため、先に入れるかを聞く。
 
 ## 土台を確かめる
 
@@ -18,3 +18,4 @@
 | `gas` | フック（`guard-clasp.sh`）と認証情報の deny を登録できない。秘匿ファイルの deny・破壊的な操作を止めるフック・`CLAUDE.md` などの土台も入らない |
 | `wordpress` | `lefthook.yml` も無ければ、PHP の Lint をフックで動かせない（Lint の設定と規約は入る）。`guard-destructive.sh` も無ければ、`docker compose down -v` を止められない。秘匿ファイルの deny も入らない |
 | `terraform` | フック（`guard-terraform.sh`）と秘匿ファイルの deny を登録できない。`lefthook.yml` も無ければ、`terraform fmt` をフックで動かせない |
+| `aws` | AWS の deny を足せない。`guard-destructive.sh` も無ければ、削除を実行前の確認に回せず、足せるものが無い |

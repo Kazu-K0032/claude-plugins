@@ -602,7 +602,7 @@ const presencePromise = (async () => {
       '   パスや書き方が違っても、役割を果たしていれば欠けにしない（例: 別の名前のフックで破壊的な操作を止めている）。',
       '4. 果たしていない仕組みを missing に入れる。severity は表の重大度をそのまま使う。detail には、どこを見て何が無かったかを書く。',
       '',
-      '技術別のスキル（gas・terraform・wordpress）が足すものは見ない。ファイルの修正はしない。',
+      '技術別のスキル（gas・terraform・wordpress・aws）が足すものは見ない。ファイルの修正はしない。',
     ].join('\n'),
     { label: 'presence', phase: 'Presence', schema: PRESENCE_SCHEMA, ...MODELS.presence }
   )
