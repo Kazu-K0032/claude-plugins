@@ -22,7 +22,7 @@ jobs:
   once:
     name: リリースの PR を作り済みかを確かめる
     # opened は Issue の release ラベルを、labeled は今付いたラベルを見る。labeled で別のラベルが付いたときは動かさない
-    # ここには、押した人の権限を入れない。if が false になると、skipped になってログも理由も残らないため。権限は最初の step で確かめる
+    # ここには、押した人と Issue を作った人の権限を入れない。if が false になると、skipped になってログも理由も残らないため。権限は最初の step で確かめる
     if: >-
       github.event_name == 'issues'
       && (
@@ -37,23 +37,29 @@ jobs:
       created: ${{ steps.once.outputs.created }}
     steps:
       # 公開リポジトリでは誰でも Issue フォームから release ラベルを付けられるため、書き込み権限のある人だけを受ける。
-      # 権限は payload の author_association ではなく、押した人の権限を API で読む。足りなければ、理由をログと要約に書いて失敗し、
+      # 押した人に加えて、Issue を作った人も確かめる。Issue の本文が、そのまま main への PR の本文になるため。
+      # 権限は payload の author_association ではなく、API で読む。足りなければ、理由をログと要約に書いて失敗し、
       # 後のジョブは動かない
-      - name: 押した人に書き込み権限があるかを確かめる
+      - name: 押した人と Issue を作った人に書き込み権限があるかを確かめる
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SENDER: ${{ github.event.sender.login }}
+          AUTHOR: ${{ github.event.issue.user.login }}
         run: |
-          permission=$(gh api "repos/${GH_REPO}/collaborators/${SENDER}/permission" --jq '.permission')
-          echo "押した人 ${SENDER} の権限: ${permission}" >> "$GITHUB_STEP_SUMMARY"
-          case "${permission}" in
-            admin | maintain | write) ;;
-            *)
-              echo "::error::${SENDER} に書き込み権限がありません（権限: ${permission}）。リリースの PR は作りません"
-              exit 1
-              ;;
-          esac
+          for entry in "押した人:${SENDER}" "Issue を作った人:${AUTHOR}"; do
+            role=${entry%%:*}
+            user=${entry#*:}
+            permission=$(gh api "repos/${GH_REPO}/collaborators/${user}/permission" --jq '.permission')
+            echo "${role} ${user} の権限: ${permission}" >> "$GITHUB_STEP_SUMMARY"
+            case "${permission}" in
+              admin | maintain | write) ;;
+              *)
+                echo "::error::${role} ${user} に書き込み権限がありません（権限: ${permission}）。リリースの PR は作りません"
+                exit 1
+                ;;
+            esac
+          done
 
       # opened と labeled の両方で動いたり、ラベルを付け直したりしても、同じ Issue で 2 回動かさない。
       # 検査より前に確かめ、作り済みなら、検査も失敗の報告も動かさない。

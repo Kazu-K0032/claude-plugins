@@ -31,7 +31,7 @@ CI（`.github/workflows/plugin-checks.yml`）が、次の場合に落ちる。
    - `/claude-security scan changes --base origin/main`：セキュリティの問題を見る。MAJOR では effort を `high` にする。コミット済みの変更だけを見る。レポートはリポジトリの直下の `CLAUDE-SECURITY-<日時>/` に出る。`.gitignore` で外してある
 
    前のタグ（例：`v2.1.0`）は `main` 側にあり、`develop` の履歴に無い。分岐点がタグと同じため、`origin/main` と比べる
-1. Issue フォームの「リリース」で、リリースの Issue を作る。`release` ラベルが付く。Issue を作った人やラベルを付けた人に書き込み権限が無いと、PR を作る前に失敗する。`release.yml` は、Issue ができたときか `release` ラベルが付いたときに動く。フォームのラベルは Issue を作った後に付くことがあるため、ラベルが付いたときも受けている
+1. Issue フォームの「リリース」で、リリースの Issue を作る。`release` ラベルが付く。Issue を作った人と、ラベルを付けた人の両方に書き込み権限が要り、どちらかに無いと PR を作る前に失敗する。Issue の本文が、そのまま PR の本文になるため。`release.yml` は、Issue ができたときか `release` ラベルが付いたときに動く。フォームのラベルは Issue を作った後に付くことがあるため、ラベルが付いたときも受けている
 1. `release.yml` が次を行う。終わると、Issue に PR の URL がコメントされる
    - `plugin-checks.yml` と同じ検査を `develop` で動かす
    - `develop` から `release/v<version>` を作る
