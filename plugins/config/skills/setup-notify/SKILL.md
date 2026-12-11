@@ -10,7 +10,7 @@ argument-hint: "[--off | --on | --uninstall（任意。省略時は導入・更�
 
 応答の完了・API エラーでの中断・入力待ちを通知するフックを、`~/.claude/settings.json` に入れる。通知のスクリプトは、同梱版を `~/.claude/notify/` にコピーして使う。通知先は人ごとに違うため、ユーザー全体の設定にする。
 
-- 外へ書き込むもの：`~/.claude/notify/` の `notify.js`（置き換え前の版は `.bak` に残す）と `config.json`、`~/.claude/settings.json` の `hooks` のうち通知の項目。**既存の値は承認なしに上書きしない**
+- 外へ書き込むもの：`~/.claude/notify/` の `notify.js`（置き換え前の版は `.bak` に残す）と `config.json`、`~/.claude/settings.json` の `hooks` のうち通知の項目。**既存の値は承認なしに上書きしない**（`--off`・`--on` は、引数の指定を `config.json` を書き換える承認とする）
 - 人がすること：変更計画の承認。スマホで受け取る場合の送り先の設定。取り外しのときのフォルダの削除
 
 ## 参照ファイル
