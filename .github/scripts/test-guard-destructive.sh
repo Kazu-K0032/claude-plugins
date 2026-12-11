@@ -3,7 +3,7 @@
 # cspell:ignore recu toolu
 # guard-destructive.sh のテスト。止めるべき入力が承認に回り、通すべき入力が素通りすることを、両方向で確かめる。
 # 止める側だけを見ると、ガードが広がりすぎても気づけず、通す側だけを見ると、見逃しに気づけないため。
-# plugin-checks.yml の check ジョブが流す。手元では CLAUDE.md の「検証コマンド」のとおりに流す。
+# plugin-checks.yml の check ジョブが流す。手元では .claude/skills/marketplace-update/SKILL.md の手順 6 のとおりに流す。
 #
 # 使い方: test-guard-destructive.sh <フックのパス>...
 #   渡したフックのすべてに、同じケースを当てる（.claude/hooks/ と init-repo の雛形の 2 つのコピー）
@@ -163,6 +163,19 @@ add ask Bash 'git push origin main --force'
 add ask Bash 'git push -uf origin main'
 add ask Bash 'git push --force-with-lease'
 add ask Bash 'git push --force-with-lease=main origin main'
+# 止める：オプションの直後にシェルの記号がある形
+add ask Bash 'git push -f;echo done'
+add ask Bash 'git push --force&&echo ok'
+add ask Bash 'git push -f|tee log'
+add ask Bash '(cd repo && git push --force)'
+add ask Bash 'x=$(git push -f)'
+add ask Bash 'git push --force>push.log'
+add ask Bash 'git push --force-with-lease; echo ok'
+add ask Bash "bash -c 'git push -f; echo ok'"
+# 止める：リダイレクトの & より後ろにオプションがある形
+add ask Bash 'git push origin main 2>&1 --force'
+add ask Bash 'git push 2>&1 -f origin main'
+add ask Bash 'git push &>push.log --force'
 
 # 通す：読むだけの git・ブランチの切り替え・通常の push
 add pass Bash 'git status'
@@ -177,6 +190,10 @@ add pass Bash 'git switch -c feature/login'
 add pass Bash 'git push origin feature/login'
 add pass Bash 'git push origin issues/12-fix-typo'
 add pass Bash 'git push -u origin issues/12-fix-typo'
+add pass Bash 'git push origin issues/12-fix-typo; echo done'
+add pass Bash 'git push origin main 2>&1'
+add pass Bash 'git push origin main && ls -f'
+add pass Bash 'git push --follow-tags'
 # 通す：オプションの無い rm・語の途中の rm・読むだけの PowerShell
 add pass Bash 'rm a.txt'
 add pass Bash 'terraform fmt -recursive'

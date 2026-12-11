@@ -70,7 +70,9 @@ patterns=(
 'git[[:space:]]+clean[[:space:]]+-[a-zA-Z]*f'
 # リモートブランチを強制上書きする。他者のコミットや履歴が失われる
 # オプションは語として当てる。語の途中で当てると、ブランチ名（issues/12-fix-typo）にも当たるため
-'git[[:space:]]+push[[:space:]]+([^;&|]*[[:space:]])?(-[a-zA-Z]*f[a-zA-Z]*|--force|--force-with-lease(=[^[:space:];&|]*)?)([[:space:]]|$)'
+# 語の終わりは、空白・行末のほか ; & | ( ) < > でも区切る。git push -f;echo や (git push --force) を見逃さないため
+# オプションの手前は、リダイレクト（2>&1・&>log）の & を越えて探す
+'git[[:space:]]+push[[:space:]]+(([^;&|]|>&|&>)*[[:space:]])?(-[a-zA-Z]*f[a-zA-Z]*|--force|--force-with-lease(=[^[:space:];&|()<>]*)?)([[:space:];&|()<>]|$)'
 )
 
 for p in "${patterns[@]}"; do
