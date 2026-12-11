@@ -233,6 +233,14 @@ test('端末に描く実行ではプロンプトに記法の説明を文脈と�
         block.indexOf('5. `### まとめ`') < block.indexOf('6. `## 次アクション`'),
     ),
   ).toBe(true)
+  // レポートのリンクは、閉じて表示する詳細に入れず、概要に書かせる（#330）
+  expect(
+    drawn.context?.some(
+      block =>
+        block.includes('レポートを書き出したときは、そのリンクかパスもここに書く') &&
+        block.includes('レポートのリンクやパスはここに入れない'),
+    ),
+  ).toBe(true)
   // 言葉づかい・文の形・書かない内容・読み手は、yomiyasu の知見をこのリポジトリの言葉で書いたもの（版は register.tsx のコメント）
   expect(
     drawn.context?.some(
