@@ -22,7 +22,7 @@ paths:
 ## 権限を付ける場合
 
 - 【必須】全ワークフローのトップレベルに `permissions: {}` を置き、ジョブレベルで必要最小限の権限だけ付与する
-- `pull_request` イベントのジョブには `write` 権限を与えない。フォーク PR は信頼できないコードを実行するため
+- `pull_request` イベントのジョブには `write` 権限を与えない。フォーク PR は信頼できないコードを実行するため。PR のコードを checkout せず、`if` でフォーク PR を飛ばすジョブ（ラベル付けなど）には、必要な権限だけを付けてよい
 - `pull_request_target` は、フォーク PR でもラベル付けなどの書き込みが要るときだけ使い、次をすべて守る。このイベントはフォーク PR にも書き込みの権限とシークレットを渡すため、PR の中身を動かすと乗っ取られる
   - PR のコードを checkout しない（`ref` に PR の head を渡すことも含む）
   - PR のタイトル・本文・ブランチ名など外から来る値は、`env:` 経由で渡す（下の「値を run に渡す場合」）
@@ -111,7 +111,7 @@ jobs:
 不要なトリガーを排除して無駄な実行を防ぐ。
 
 - `push` は対象ブランチ・対象パスを絞る
-- `pull_request` は `types: [opened, reopened, synchronize]` に絞る（`closed` 等の不要なトリガーを除外）
+- `pull_request` は要る `types` だけに絞る。コードの検査なら `[opened, reopened, synchronize]`（`closed` 等の不要なトリガーを除外）
 - 保護ブランチ（GitHub の ruleset）を変えたら、`pull_request` の `branches` と、lefthook の pre-push のガード（使っていれば）の一覧もそろえる。ずれると、保護したブランチへの PR で検査が動かないため。ruleset は GitHub の画面で人が変える
 
 ```yaml
