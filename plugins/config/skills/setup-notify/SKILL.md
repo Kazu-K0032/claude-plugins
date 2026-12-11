@@ -20,7 +20,7 @@ argument-hint: "[--off | --on | --uninstall（任意。省略時は導入・更�
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/scripts/notify.js` | 通知の本体。手順 1 で差分を取るとき、手順 4 でコピーするとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/install.md` | 手順 2 で判定するとき、手順 4 で配置・フックの追加をするとき、手順 5 で確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/phone.md` | スマホでの受け取り方を案内するとき、通知が届かないと言われたとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/control.md` | 引数に `--off` か `--on` があるとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/control.md` | 引数に `--off` か `--on` があるとき、手順 1 で一時停止中かを確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/uninstall.md` | 引数に `--uninstall` があるとき |
 
 ## 想定している引数
@@ -57,6 +57,8 @@ PC の通知は、Windows と WSL ではトースト、macOS では `osascript`�
     ```bash
     diff -u ~/.claude/notify/notify.js "${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/scripts/notify.js"
     ```
+
+1. `control.md` の「停止中かを確かめる」で、一時停止中の通知があるかを調べる。あれば、手順 2 で終了するときも手順 5 の報告でも、止まっている通知と `--on` で再開できることを伝える。入れ直しても停止は解けず、通知が出ない理由に気づけないため
 
 ### 2. 状態を判定する
 

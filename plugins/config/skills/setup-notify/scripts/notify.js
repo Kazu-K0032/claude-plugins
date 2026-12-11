@@ -82,7 +82,7 @@ try {
   $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
   [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)
 } catch {
-  [Console]::Error.Write($_.Exception.GetType().Name)
+  [Console]::Error.Write('toast-error:' + $_.Exception.GetType().Name)
   exit 1
 }
 `;
@@ -108,9 +108,11 @@ function desktopCommand({ title, body }, folder) {
 function sendDesktop(message, folder) {
   const [command, args] = desktopCommand(message, folder);
   return new Promise((resolve, reject) => {
-    const child = execFile(command, args, { timeout: DESKTOP_TIMEOUT_MS, windowsHide: true }, (error) => {
+    const child = execFile(command, args, { timeout: DESKTOP_TIMEOUT_MS, windowsHide: true }, (error, stdout, stderr) => {
       if (!error) return resolve();
-      let reason = `終了コード ${error.code}`;
+      // PowerShell は進捗なども標準エラーに書くことがあるため、印の付いた例外の種類名だけを取り出す
+      const type = /toast-error:(\w+)/.exec(stderr)?.[1];
+      let reason = type ? `終了コード ${error.code}、${type}` : `終了コード ${error.code}`;
       if (error.code === 'ENOENT') reason = 'コマンドがありません';
       else if (error.killed) reason = '時間切れ';
       return reject(new Error(`PC の通知を出せませんでした（${command}: ${reason}）`));
