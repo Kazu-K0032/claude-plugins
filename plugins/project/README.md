@@ -31,10 +31,10 @@ project/
 ├── .claude-plugin/
 │   └── plugin.json         # プラグインのマニフェスト
 ├── scripts/
-│   └── install.sh          # 全 Skill 共通のインストーラ（--skill <Skill 名> でコピー元を切り替える）
+│   └── install.sh          # テンプレートを持つ Skill 共通のインストーラ（--skill <Skill 名> でコピー元を切り替える）
 ├── references/
 │   ├── markdown.md         # markdownlint 準拠の書式（aidd と同じ内容のコピー）
-│   ├── install-flow.md     # 全 Skill 共通のコピーの流れ（NEW / SAME / DIFF・--only・衝突の片付け・テンプレートのリンク）
+│   ├── install-flow.md     # テンプレートを持つ Skill 共通のコピーの流れ（NEW / SAME / DIFF・--only・衝突の片付け・テンプレートのリンク）
 │   ├── init-repo-first.md  # 技術スタック別の Skill が、先に init-repo を入れるかを聞く手順
 │   └── lint-hook-shapes.md # wordpress・terraform が、Lint のフックの形を見分けて足す手順
 └── skills/                 # 1 ディレクトリ 1 Skill
@@ -81,9 +81,9 @@ Claude Code の `.claude/rules/`（対象ファイルを開いた時に自動適
 
 コピーした規約は、プラグインを更新しても書き換わらない。規約を直したときは、PR の「利用先への影響」に、Skill を再実行すれば差分を取り込めることを書く。
 
-### インストーラは全 Skill で共有する
+### インストーラはテンプレートを持つ Skill で共有する
 
-テンプレートを持つ Skill は、`skills/<Skill 名>/files/` にコピー元を置き、`scripts/install.sh --skill <Skill 名>` で導入する。状態判定（NEW / SAME / DIFF）と「既存ファイルは `--only` の明示指定なしに上書きしない」動き（[P1](../../docs/policies/p01-operation-boundary.md)）を、全 Skill で揃えるため。
+テンプレートを持つ Skill は、`skills/<Skill 名>/files/` にコピー元を置き、`scripts/install.sh --skill <Skill 名>` で導入する。状態判定（NEW / SAME / DIFF）と「既存ファイルは `--only` の明示指定なしに上書きしない」動き（[P1](../../docs/policies/p01-operation-boundary.md)）を、どの Skill でも揃えるため。
 
 技術スタック別の Skill を足すときは、`skills/<Skill 名>/` に `SKILL.md`・`README.md`（`files/...` の収録物表）・`files/` を置く。既存のファイルに行を足すだけの Skill（`aws`）は、`files/` を置かない。コピーや衝突の片付けなど、4 つの Skill で重なる手順は `references/`（`install-flow.md`・`init-repo-first.md`・`lint-hook-shapes.md`）を使う。
 
