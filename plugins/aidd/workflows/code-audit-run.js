@@ -375,8 +375,24 @@ const bySeverity = (list) => [...list].sort((a, b) => SEVERITIES.indexOf(a.sever
 const str = (v) => (typeof v === 'string' ? v : '')
 // 1 行の文にする。Markdown の見出しや箇条書きに入れても、行が分かれないようにするため
 const oneLine = (v) => str(v).replace(/\s+/g, ' ').trim()
-// 同じ箇所の目印（ファイルと開始行）。同じ型の探索で、もう挙がっている箇所を除くのに使う
-const locKey = (c) => `${c.file}:${str(c.line).split('-')[0].trim()}`
+// 同じ箇所かを、ファイルと行の範囲の重なりで見る。同じ型の探索は、もう挙がっている箇所を、行をずらして返すことがあるため。
+// WIDE_SPAN 行以上の範囲は、中に別の不具合がありうるため、開始行だけを見る。行が数字でないときは、書かれた文字で比べる
+const WIDE_SPAN = 30
+function spanOf(c) {
+  const m = str(c.line).match(/(\d+)(?:\s*[-–~〜]\s*L?(\d+))?/)
+  if (!m) return null
+  const from = Number(m[1])
+  const to = Number(m[2] || m[1])
+  return [from, to > from && to - from < WIDE_SPAN ? to : from]
+}
+function sameSpot(a, b) {
+  if (a.file !== b.file) return false
+  const x = spanOf(a)
+  const y = spanOf(b)
+  if (!x || !y) return str(a.line).trim() === str(b.line).trim()
+  return x[0] <= y[1] && y[0] <= x[1]
+}
+const inSpots = (list, c) => list.some((x) => sameSpot(x, c))
 // 探索が返すパスの区切りと先頭をそろえる。表記が違うと、もう挙がっている箇所を除けないため。
 // 絶対パスは、相対パスへ推測で直すと別のファイルを指しうるため、直さずに、指示で相対パスにさせる
 const relPath = (file) => str(file).replace(/\\/g, '/').replace(/^\.\//, '')
@@ -419,7 +435,8 @@ function verifySourceOf(raw) {
 
 // --- 範囲の説明 ---
 // 呼び出し元が絞り込んだ範囲（全体・差分・パス）を、レポートの注記に書く文にする。
-// 範囲の外のファイルは、経路をたどるために読むだけで、不具合は見ないため、見ていないものとして書く。
+// 範囲の外のファイルは、経路をたどるために読み、不具合は同じ型の探索でだけ探すため、見ていないものとして書く
+// （探したときは、レポートを書く前に、そのことを書き足す）。
 function parseScope(raw) {
   if (!raw || typeof raw !== 'object' || !['all', 'diff', 'dir'].includes(raw.kind)) return null
   return {
@@ -886,8 +903,9 @@ if (confirmed.length > 0) {
 // 5. Sweep: 重い束から SWEEP.groups 個まで、同じ型の箇所をリポジトリ全体から探し、見つけた箇所を検証する。
 //    範囲を絞ったときも全体を探す。直した箇所の外に、同じ型の箇所が残りやすいため。
 //    --verify では探さない。渡した候補だけを検証する指定のため
-const sweepTargets = verifyMode ? [] : groups.filter((g) => g.pattern).slice(0, SWEEP.groups)
-const sweepStats = { groups: sweepTargets.length, found: 0, confirmed: 0, unverified: 0, stopped: 0 }
+const searchable = verifyMode ? [] : groups.filter((g) => g.pattern)
+const sweepTargets = searchable.slice(0, SWEEP.groups)
+const sweepStats = { groups: sweepTargets.length, overLimit: searchable.length - sweepTargets.length, found: 0, confirmed: 0, unverified: 0, stopped: 0 }
 const stoppedGroups = new Set()
 // 束ごとの探索の結果の文。探していない・探せなかった束を「見つからなかった」と書かないよう、ここで決める
 for (const g of groups) {
@@ -901,14 +919,11 @@ for (const g of groups) {
 }
 if (sweepTargets.length > 0) {
   phase('Sweep')
-  const knownLocs = new Set([...verdictsAll, ...unverifiedList, ...failedCandidates].map(locKey))
-  // まだ検証していない箇所。探索が同じ箇所を返したら、見つからなかったと読めないよう、件数を束の結果に書く
-  const pendingLocs = new Set([...unverifiedList, ...failedCandidates].map(locKey))
-  // 取り分けた枠を使う。取り分けが SWEEP_RESERVE より少ないときは、候補の検証で使わなかった枠も使える
-  let sweepRoom = sweepReserve + Math.max(0, verifyBudget - verdictsAll.length - failedCandidates.length)
-  const swept = await pipeline(
-    sweepTargets,
-    (g) =>
+  const listed = uniq(confirmed.map((f) => `${f.file}:${str(f.line).trim()}`))
+  // 全ての探索が終わってから、束の重い順に、検証の枠を割り当てる。
+  // 終わった順に配ると、重い束の探索が遅いときに、その箇所が 1 件も検証されないことがあるため
+  const outs = await parallel(
+    sweepTargets.map((g) => () =>
       agent(
         [
           '次の原因の束と同じ型の箇所を、リポジトリ全体から探し、不具合の候補として返せ。範囲を絞った監査でも、範囲の外を含めて全体を探す。',
@@ -916,8 +931,8 @@ if (sweepTargets.length > 0) {
           '束（JSON）:',
           JSON.stringify({ name: g.name, cause: g.cause, fix: g.fix, pattern: g.pattern }),
           '',
-          'もう挙がっている箇所（JSON。これらは返さない）:',
-          JSON.stringify(g.findingIds.map((id) => locKey(findingById.get(id)))),
+          'もう挙がっている箇所（JSON。行が少しずれていても、同じ不具合なら返さない。近くの別の呼び出し・別の不具合は返す）:',
+          JSON.stringify(listed),
           '',
           '【観点】',
           viewpoints,
@@ -932,50 +947,64 @@ if (sweepTargets.length > 0) {
           '- ファイルの修正はしない。コードやテストは実行しない',
         ].join('\n'),
         { label: `sweep:${g.id}`, phase: 'Sweep', schema: SWEEP_SCHEMA, ...MODELS.sweep }
-      ),
-    async (out) => {
-      if (!out) return null
-      const all = out.candidates || []
-      const pending = new Set()
-      const found = bySeverity(all.filter(isCandidate).map((c) => normalizeCandidate({ ...c, file: relPath(c.file) }))).filter((c) => {
-        if (pendingLocs.has(locKey(c))) pending.add(locKey(c))
-        if (knownLocs.has(locKey(c))) return false
-        knownLocs.add(locKey(c))
-        return true
-      })
-      const take = Math.min(SWEEP.perGroup, sweepRoom, found.length)
-      sweepRoom -= take
-      const r = await verifyAll(found.slice(0, take))
-      return { pending: pending.size, found: found.length, full: all.length >= SWEEP_RETURN, verdicts: r.done, failed: r.failed, rest: found.slice(take) }
-    }
+      )
+    )
   )
+  // 取り分けた枠を使う。取り分けが SWEEP_RESERVE より少ないときは、候補の検証で使わなかった枠も使える
+  let sweepRoom = sweepReserve + Math.max(0, verifyBudget - verdictsAll.length - failedCandidates.length)
+  const known = [...verdictsAll, ...unverifiedList, ...failedCandidates]
+  const plans = outs.map((out) => {
+    if (!out) return null
+    const all = out.candidates || []
+    const found = []
+    // もう挙がっている箇所として除いた結果。検証していない候補と同じかは、検証の後で数える
+    const seen = []
+    for (const c of bySeverity(all.filter(isCandidate).map((c) => normalizeCandidate({ ...c, file: relPath(c.file) })))) {
+      if (inSpots(known, c)) seen.push(c)
+      else {
+        known.push(c)
+        found.push(c)
+      }
+    }
+    const take = Math.min(SWEEP.perGroup, sweepRoom, found.length)
+    sweepRoom -= take
+    return { found, seen, full: all.length >= SWEEP_RETURN, toVerify: found.slice(0, take), rest: found.slice(take) }
+  })
+  const checked = await parallel(plans.map((p) => async () => (p ? verifyAll(p.toVerify) : null)))
   // 結果は束の順に足す。終わった順で指摘の id が変わらないようにするため
-  swept.forEach((r, i) => {
+  plans.forEach((p, i) => {
     const g = sweepTargets[i]
-    if (!r) {
+    if (!p) {
       stoppedGroups.add(g)
       g.sweep = '探せなかった（探索の段が止まった）'
       return
     }
-    verdictsAll.push(...r.verdicts)
+    const r = checked[i] || { done: [], failed: p.toVerify }
+    verdictsAll.push(...r.done)
     failedCandidates.push(...r.failed)
-    unverifiedList.push(...r.rest)
-    const hits = r.verdicts.filter((v) => v.isReal).map((v) => {
+    unverifiedList.push(...p.rest)
+    const hits = r.done.filter((v) => v.isReal).map((v) => {
       const f = { id: `F${confirmed.length + 1}`, ...v, sweep: true }
       confirmed.push(f)
       findingById.set(f.id, f)
       return f.id
     })
     g.findingIds.push(...hits)
-    sweepStats.found += r.found
+    sweepStats.found += p.found.length
     sweepStats.confirmed += hits.length
-    sweepStats.unverified += r.rest.length
-    const dropCount = r.verdicts.length - hits.length
-    g.sweep = r.found
-      ? `全体を探し、${r.found} 件の箇所を見つけた（確定 ${hits.length} 件${hits.length ? `：${hits.join('、')}` : ''}${dropCount ? `・検証で落とした ${dropCount} 件` : ''}${r.rest.length ? `・検証していない ${r.rest.length} 件` : ''}${r.failed.length ? `・検証が止まった ${r.failed.length} 件` : ''}）`
+    sweepStats.unverified += p.rest.length
+    const dropCount = r.done.length - hits.length
+    // 前の束が見つけて検証できなかった箇所も数える。「新しい箇所は見つからなかった」だけだと、残っていないと読めるため
+    const pending = uniq(
+      p.seen
+        .filter((c) => !inSpots(p.found, c) && (inSpots(unverifiedList, c) || inSpots(failedCandidates, c)))
+        .map((c) => `${c.file}:${c.line}`)
+    ).length
+    g.sweep = p.found.length
+      ? `全体を探し、${p.found.length} 件の箇所を見つけた（確定 ${hits.length} 件${hits.length ? `：${hits.join('、')}` : ''}${dropCount ? `・検証で落とした ${dropCount} 件` : ''}${p.rest.length ? `・検証していない ${p.rest.length} 件` : ''}${r.failed.length ? `・検証が止まった ${r.failed.length} 件` : ''}）`
       : '全体を探し、新しい箇所は見つからなかった'
-    if (r.pending) g.sweep += `。ほかに、検証していない候補と同じ箇所が ${r.pending} 件あった`
-    if (r.full) g.sweep += `。1 回で返すのは ${SWEEP_RETURN} 件までのため、ほかにも残っている可能性がある`
+    if (pending) g.sweep += `。ほかに、検証していない候補と同じ箇所が ${pending} 件あった`
+    if (p.full) g.sweep += `。1 回で返すのは ${SWEEP_RETURN} 件までのため、ほかにも残っている可能性がある`
   })
   sweepStats.stopped = stoppedGroups.size
   log(`同じ型の探索: ${sweepStats.groups} 束 / 見つけた箇所 ${sweepStats.found} 件 / 確定 ${sweepStats.confirmed} 件${sweepStats.stopped ? ` / 止まった束 ${sweepStats.stopped}` : ''}`)
@@ -1040,13 +1069,18 @@ const kept = leftovers.slice(0, pieces * UNVERIFIED_PER_AGENT)
 const unsaved = leftovers.length - kept.length
 const unverifiedPath = base && pieces > 0 ? `${base}_unverified.json` : null
 const partsDir = unverifiedPath && pieces > 1 ? base.replace(/([^/]+)$/, 'work/code-audit/$1') : null
+// 同じ型の探索で、探せた束の数。止まった束は数えない
+const sweptCount = sweepStats.groups - sweepStats.stopped
+// 範囲を絞ったときも、同じ型の探索は範囲の外を見る。全く見ていないと読めないようにする。
+// 一覧の context にも入れる。--verify のレポートに、範囲の外の指摘と「検査していない」だけが並ばないようにするため
+const unseenNote = scopeNote.unseen && sweptCount ? `${scopeNote.unseen}。同じ型の箇所は、範囲の外も探した` : scopeNote.unseen
 async function writeUnverified() {
   const items = kept.map((c) => JSON.stringify(normalizeCandidate(c)))
   // 1 行目に件数を置く。/aidd:code-audit --verify が、全体を読まずに見込みを出せるようにするため
   const counts = { total: kept.length, ...Object.fromEntries(SEVERITIES.map((s) => [s, kept.filter((c) => c.severity === s).length])) }
   const context = {
     range: scopeNote.range,
-    unseen: scopeNote.unseen,
+    unseen: unseenNote,
     summary: verifyMode ? str(verifyInput.context.summary) : str(map.summary),
   }
   for (let i = 0; i < pieces; i++) {
@@ -1169,7 +1203,7 @@ const intro = verifyMode
   ? `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、前回検証しなかった ${candidateCount} 件の候補に問題が無いかチェックし結果をレポートしたものです。`
   : `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、${codeFiles.length} 件のコードに問題が無いかチェックし結果をレポートしたものです。`
 // 原因の束と同じ型の探索の結果を、注記に 1 行で書く。止まった束は、探した束に数えない
-const sweptCount = sweepStats.groups - sweepStats.stopped
+const overText = sweepStats.overLimit ? `。ほかの ${sweepStats.overLimit} 束は、上限の ${SWEEP.groups} 束を超えたため探していない` : ''
 const sweepLine = verifyMode
   ? '同じ型の探索は、--verify では行わない'
   : groupStopped
@@ -1177,13 +1211,11 @@ const sweepLine = verifyMode
     : !sweepStats.groups
     ? '同じ型の探索は、探す手がかりのある束が無いため行っていない'
     : sweptCount
-      ? `同じ型の探索：${sweptCount} 束をリポジトリ全体から探し、見つけた ${sweepStats.found} 件のうち ${sweepStats.confirmed} 件を確定した`
-      : '同じ型の探索は、全ての束で止まったため、結果が無い'
+      ? `同じ型の探索：${sweptCount} 束をリポジトリ全体から探し、見つけた ${sweepStats.found} 件のうち ${sweepStats.confirmed} 件を確定した${overText}`
+      : `同じ型の探索は、全ての束で止まったため、結果が無い${overText}`
 const groupsLine = groups.length
   ? `原因の束：${groups.length} 束（${groupsWritten ? code(groupsPath) : '一覧のファイルは書けなかった'}）。${sweepLine}`
   : ''
-// 範囲を絞ったときも、同じ型の探索は範囲の外を見る。全く見ていないと読めないようにする
-const unseenNote = scopeNote.unseen && sweptCount ? `${scopeNote.unseen}。同じ型の箇所は、範囲の外も探した` : scopeNote.unseen
 // レポートの材料のうち、--verify と通常の監査で違うもの
 const sourceLines = verifyMode
   ? [

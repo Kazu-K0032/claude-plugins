@@ -33,6 +33,7 @@
 
 - `notInspectedFiles` と、`unverifiedFile` が `null` のときの `failedFiles` にパスがあれば、合わせて重複を除き、そのパスだけを範囲にした再実行を案として示す（例：`/aidd:code-audit src/a.js src/b.js`）。全体をやり直すより、費用と時間が少なく済むため
 - `unverifiedFile` があれば、`/aidd:code-audit --verify <unverifiedFile>` を示す。検査をやり直さずに、残った候補（検証が止まった分を含む）だけを検証できるため
+- `mode` が `audit` で、`groupStopped` が `true` か `sweep.stopped` が 0 でなければ、今回と同じ指定で監査し直すコマンドを示す（例：`/aidd:code-audit --diff`）。`--verify` では、同じ型を探さないため
 - `unverified` が 0 でないのに `unverifiedFile` が `null` なら、候補の中身を残せなかったことを伝え、範囲を分けて呼び直すよう勧める（例：ディレクトリごと）
 - `--verify` のときは、上のファイルを指定した再実行と、範囲を分ける案は出さない。`skipped` か `unsaved` が 0 でないか、検証できていない候補があるのに `unverifiedFile` が `null` なら、元の JSON で `--verify` を呼び直す案を足す。読み出せなかった・残せなかった候補は、元の JSON にだけあるため
 - `skipped` が 0 でなければ、`--verify` の JSON の形が合わないか読み出せず、検証しなかった件数を伝える
