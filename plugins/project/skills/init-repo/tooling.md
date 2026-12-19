@@ -69,7 +69,7 @@ claude-edit:
       run: 'command -v npx >/dev/null || exit 0; npx --yes eslint@<版> --max-warnings 0 {staged_files}'
 ```
 
-`run` の形は、手順 2 で選ばれたパッケージマネージャー（`setup-questions.md`）で決める。
+`run` の形は、手順 2 で判定したか聞いて決めたパッケージマネージャー（`setup-questions.md`）で決める。
 
 - npm・pnpm と、Yarn の PnP でないもの（`nodeLinker: node-modules` など）は、`node_modules/.bin/<ツール>` を指す上の形にする
 - Yarn 2 以降の PnP は `node_modules` を作らないため、`yarn run <ツール>` の形にする（[yarn run](https://yarnpkg.com/cli/run)）。例：`'command -v yarn >/dev/null || exit 0; yarn run oxlint --deny-warnings {staged_files}'`。ツールが devDependencies に無いと失敗し、その出力が Claude に返るため、ツールを入れてから書く
@@ -101,12 +101,12 @@ lefthook と、上の節で決めたツールは、手順 2 で選んでもら�
 
 | 導入先 | lefthook | Lint・整形のツール |
 | --- | --- | --- |
-| `package.json` がある | 選ばれたパッケージマネージャーの devDependencies。Yarn の PnP では、下の `package.json` が無い行の入れ方 | 選ばれたパッケージマネージャーの devDependencies |
+| `package.json` がある | 決めたパッケージマネージャーの devDependencies。Yarn の PnP では、下の `package.json` が無い行の入れ方 | 決めたパッケージマネージャーの devDependencies |
 | `package.json` が無い（Windows） | `winget install evilmartians.lefthook` | ツールの公式の文書にある入れ方 |
 | `package.json` が無い（macOS） | `brew install lefthook` | ツールの公式の文書にある入れ方 |
 | `package.json` が無い（Linux） | Homebrew があれば `brew install lefthook`。無ければ人が入れる | ツールの公式の文書にある入れ方 |
 
-- `package.json` があれば、パッケージマネージャー（npm・yarn・pnpm）を `setup-questions.md` の「パッケージマネージャー」で選んでもらう。devDependencies に入るため、チームで同じ版がそろう
+- `package.json` があれば、パッケージマネージャー（npm・yarn・pnpm）を `setup-questions.md` の「パッケージマネージャー」で、手がかりから判定するか聞いて決める。devDependencies に入るため、チームで同じ版がそろう
 - Yarn 2 以降の既定（`nodeLinker` が `pnp`）では、`node_modules` が作られない。lefthook もツールも `node_modules/.bin/` の下に置かれず、フックが lefthook を見つけられないため、lefthook は OS のパッケージ管理で入れる
 - ほかの入れ方は [導入の方法](https://lefthook.dev/install/) にある。表に無い入れ方を選ばれたら、それに従う
 

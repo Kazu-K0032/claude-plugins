@@ -20,7 +20,7 @@ argument-hint: "[--needed-only（任意。省略時はテンプレート全体�
 | `${CLAUDE_PLUGIN_ROOT}/references/install-flow.md` | 手順 1〜4 で、状態の確認・計画の提示・コピー・衝突の片付けをするとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/init-repo/template-inventory.md` | 引数で範囲を絞るとき・同じ役割の既存物を探すとき・手順 2 で入れないものを決めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/init-repo/merge-policy.md` | 手順 1 で前の版の残り物と突き合わせるとき・手順 4 で `DIFF` のファイルがあるとき（選択肢を示す前から）・既存の `CLAUDE.md` があるとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/init-repo/setup-questions.md` | 手順 2 で導入時の問いを聞くとき・手順 3 で答えを当てるとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/init-repo/setup-questions.md` | 手順 2 で導入時の問いを聞くとき・回答が無いとき・手順 3 で答えを当てるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/init-repo/tooling.md` | 手順 2 でツールの入れ方を示すとき・手順 5 |
 | `${CLAUDE_PLUGIN_ROOT}/skills/init-repo/after-install.md` | 手順 6 |
 | `${CLAUDE_PLUGIN_ROOT}/skills/init-repo/next-skills.md` | 手順 7 |
@@ -57,7 +57,7 @@ argument-hint: "[--needed-only（任意。省略時はテンプレート全体�
 - `CLAUDE.md` / `README.md` が既にあれば、ほぼ確実に `DIFF` になる。**テンプレートで上書きすると既存の記述が失われる**ことを明示してから承認を求める
 - `NEW` でも入れないもの（ほかの commitlint の設定・lefthook の別名の設定があるとき）を、`template-inventory.md` の「NEW でも入れないもの」で決める
 - 手順 1 で見つけた前の版の残り物を、外す案と一緒に示す。`--keep-existing` や範囲の指定があっても示す
-- `setup-questions.md` の問い（環境・`docs/` のフォルダ・テスト戦略・パッケージマネージャー・ドラフトでの検査）を聞く
+- `setup-questions.md` の問いを聞く。パッケージマネージャーは、手がかりから判定できれば聞かない
 - lefthook と入れ方（`tooling.md` の「ツールを入れる」）を示し、「自分で入れる / Claude が入れる」を選んでもらう。手順 5 で決めるツールにも、同じ選択を当てる
 
 ### 3. コピーする
