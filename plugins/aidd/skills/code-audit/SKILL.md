@@ -1,19 +1,19 @@
 ---
 name: code-audit
-description: コードからシステム全体を把握し、機能ごとに起こりうるケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを、全体・差分（今のブランチの変更）・パス（ディレクトリかファイル）から範囲を選んで監査する。実行前にトークンを多く使うことと、対象の件数・総量・エージェント数の見込みを示して続けるかを聞き、Workflow（code-audit-run）で各候補を敵対的に検証して tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md に出力する。コードやテストは実行しない。リリース前の点検や、大きな変更の後に、システムそのものの不具合を全体から探すときに使用する
+description: コードからシステム全体を把握し、機能ごとに起こりうるケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違い・レイアウト耐性・反映経路と環境の差などを、全体・差分（今のブランチの変更）・パス（ディレクトリかファイル）から範囲を選んで監査する。実行前にトークンを多く使うことと、対象の件数・総量・エージェント数の見込みを示して続けるかを聞き、Workflow（code-audit-run）で各候補を敵対的に検証して tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md に出力する。コードやテストは実行しない。リリース前の点検や、大きな変更の後に、システムそのものの不具合を全体から探すときに使用する
 disable-model-invocation: true
 allowed-tools: Read, Glob, Grep, AskUserQuestion, Bash(git branch --show-current), Bash(git check-ignore:*), Bash(gh pr view:*), Edit(tmp/*/code-audit_*.md)
-argument-hint: "[範囲（任意。省略時は全体・差分・パスから質問する。例: --diff、src lib）] [--url（任意。省略時はブラウザで確かめない。付けると、渡した URL のサーバーで指摘を確かめ、通信・表示の速さ・メモリ・コンソールを測る。例: --url http://localhost:3000）]"
+argument-hint: "[範囲（任意。省略時は全体・差分・パスから質問する。例: --diff、src lib）] [--urls（任意。省略時はブラウザで確かめない。付けると、カンマ区切りで渡した URL のサーバーで指摘を確かめ、通信・表示の速さ・メモリ・コンソールを測る。例: --urls http://localhost:3000,https://stg.example.com）]"
 ---
 
 # コード監査（code-audit）
 
-コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを監査する。脆弱性（claude-security）と、設計思想・規約への適合（`harness-audit`）は扱わない。
+コードからシステムの地図を作り、機能ごとにケースを洗い出して、`viewpoints.md` の観点（バグ・考慮漏れ・レイアウト耐性など）で監査する。脆弱性（claude-security）、設計思想・規約への適合（`harness-audit`）、ブラウザごとの差（Chrome を前提にするため）は扱わない。
 
 仕様や構成の文書を意図した振る舞いとして読むため、先に `/aidd:harness-audit` で文書の食い違いを直してから使うと、結果が確かになる。
 
-- 外へ書き込むもの：`tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` のレポート（Workflow が書き、手順 7 で書き足す）。ファイルは直さない。コードやテストは実行しない。`--url` のときは、ブラウザでページを開いて読み、通信・表示の速さ・メモリ・コンソールを測る。手元のサーバーでは画面を操作する（データを書き換えることがある）
-- 人がすること：見込みを見て、続けるかを選ぶ。`--url` のときは、確かめるものを選び、要ればログインする。レポートの指摘を読み、直すかを決める
+- 外へ書き込むもの：`tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` のレポート（Workflow が書き、手順 7 で書き足す）。ファイルは直さない。コードやテストは実行しない。`--urls` のときは、ブラウザでページを開いて読み、通信・表示の速さ・メモリ・コンソールを測る。手元のサーバーでは画面を操作する（データを書き換えることがある）
+- 人がすること：見込みを見て、続けるかを選ぶ。`--urls` のときは、確かめるものを選び、要ればログインする。レポートの指摘を読み、直すかを決める
 
 ## 参照ファイル
 
@@ -29,14 +29,16 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 | `${CLAUDE_PLUGIN_ROOT}/workflows/code-audit-run.js` | 手順 4・5 で見込みを出すとき。監査の本体。体数は `planned` の式と `AGENT_PLAN_LIMIT` が正典 |
 | `${CLAUDE_PLUGIN_ROOT}/references/audit-usage.md` | 手順 4〜8 で利用上限を扱うとき |
 | `${CLAUDE_PLUGIN_ROOT}/scripts/rate-limit-watch.js` | 手順 4・6 の監視のスクリプト |
-| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/browser-check.md` | 手順 1・5・7 で、`--url` の接続を確かめ、ブラウザで指摘を確かめるとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/browser-check.md` | 手順 1・5・7 で、`--urls` の接続を確かめ、ブラウザで指摘を確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/browser-metrics.md` | 手順 7 で、`pages` を測って基準と比べるとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/result-report.md` | 手順 8 で、伝えることを決めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/errors.md` | 手順 8 で、戻り値に `stopped` か途中で止まった段があったとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/pr-review-coverage.md` | `pr-review` の観点を足す・直すとき（保守） |
 | `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
 
-`$ARGUMENTS` は、監査の範囲。`--diff` なら差分、パス（空白区切り。ディレクトリかファイル）ならパス、空なら質問で選ぶ。`--diff` とパスが混ざっていたら、選び直してもらう（`audit-scope.md`）。`--url <URL>` は範囲と一緒に指定できる。無いパスと、ここに無い指定は使わず、使える指定を示して聞く。
+`$ARGUMENTS` は、監査の範囲。`--diff` なら差分、パス（空白区切り。ディレクトリかファイル）ならパス、空なら質問で選ぶ。`--diff` とパスが混ざっていたら、選び直してもらう（`audit-scope.md`）。`--urls <URL>,<URL>,…`（カンマ区切り）は範囲と一緒に指定できる。無いパスと、ここに無い指定（`--url` を含む）は使わず、使える指定を示して聞く。
 
 ## 出力先
 
@@ -50,7 +52,7 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 
 `Workflow` ツールが使えるツールの中に無ければ（遅延読み込みのツールは `ToolSearch` で探す）、`workflow-unavailable.md` に従って終わる。範囲と見込みを決めた後で使えないと分かるのを避けるため。
 
-`--url` があれば、`browser-check.md` の「接続を確かめる」に従う。Workflow の後でつながらないと分かるのを避けるため。
+`--urls` があれば、`browser-check.md` の「接続を確かめる」に従う。Workflow の後でつながらないと分かるのを避けるため。
 
 ### 2. 範囲を決める
 
@@ -88,20 +90,11 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 
 ### 7. ブラウザで確かめる
 
-`--url` があり、手順 5 でブラウザなしを選ばず、監視で止めず、戻り値に `stopped` が無く、`file` のレポートがあれば、`browser-check.md` に従い、戻り値の `browserChecks` を確かめ、`pages` を `browser-metrics.md` で測って、レポートに書き足す。ほかは手順 8 へ進む。`file` が無いときは、書き足す先が無いため、ブラウザで確かめていないことを手順 8 で伝える。
+`--urls` があり、手順 5 でブラウザなしを選ばず、監視で止めず、戻り値に `stopped` が無く、`file` のレポートがあれば、`browser-check.md` に従い、戻り値の `browserChecks` を確かめ、`pages` を `browser-metrics.md` で測って、レポートに書き足す。ほかは手順 8 へ進む。`file` が無いときは、書き足す先が無いため、ブラウザで確かめていないことを手順 8 で伝える。
 
 ### 8. 報告する
 
-Workflow の戻り値から、次を伝えて終わる。戻り値に `stopped` があれば、`errors.md` に従う。
-
-- レポートのパス。前後は、半角スペースか改行で区切る（規約は `aidd` の `README.md` の「出力先のパスは、前後を区切って伝える」）
-- 範囲（差分なら比べた先と根拠）と、範囲の外は見ていないこと
-- モデルと effort（戻り値の `models`）
-- 検査したコードの数・洗い出したケースの数・候補の数・検証で落とした数・確定した指摘の数（うち要確認）
-- 検証していない候補（`unverified`）と、途中で止まった段（`failed`・`notInspected`）が 0 でなければ、`errors.md` に従う
-- `file` が `null` なら、レポートを書けなかったことを伝え、上の件数を戻り値から伝える
-- `--url` のときは、URL の種類（手元・手元の外）と、確かめた件数・再現した件数・確かめなかった件数と理由、測ったページの数と、計測で見つけた件数（重大度ごと）
-- 監視の結果（`audit-usage.md` の「報告に書くこと」）
+Workflow の戻り値から、`result-report.md` の項目を伝えて終わる。戻り値に `stopped` があれば、`errors.md` に従う。
 
 ## 禁止事項
 
@@ -109,11 +102,12 @@ Workflow の戻り値から、次を伝えて終わる。戻り値に `stopped` 
 - ❌ 利用者に伝えずに、対象を減らす
 - ❌ 範囲を絞ったのに、範囲の外に不具合が無かったと伝える
 - ❌ 監査の結果を受けて、対象のファイルを直す。コードやテストを実行する
-- ❌ 手元の外の URL で、送信・削除・更新の操作をする。ログインの情報を入力する。ブラウザの保存領域を読む（P1）
+- ❌ 手元の外の URL（API が手元の外につながるものを含む）で、送信・削除・更新の操作をする。ログインの情報を入力する。ブラウザの保存領域を読む（P1）
 
 ## 保守
 
 - 監査の本体は Workflow の `code-audit-run` で、このスキルはその入口になる。範囲の決め方は `harness-audit` と共有する
+- `pr-review` の観点を足したら、`viewpoints.md` と `code-audit-run.js` の `VIEWPOINTS` もそろえる。対応は `pr-review-coverage.md` に書く
 - 手順 6 の実行の前に、Workflow の許可プロンプトが出る。`allowed-tools` に `Workflow` を入れていないため
 - `allowed-tools` の `Bash` は `harness-audit` と同じ読み取り。`git diff`・`git fetch` を入れない理由も同じ（P1）
 - 監視の `rate-limit-watch.js` の実行と `TaskStop` は、`allowed-tools` に入れない（P1）。`Bash(node:*)` はどのスクリプトも通し、`TaskStop` は止めるタスクを絞れないため
