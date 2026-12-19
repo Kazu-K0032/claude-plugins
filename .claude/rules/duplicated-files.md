@@ -23,6 +23,9 @@ paths:
   - "plugins/project/skills/init-repo/files/.github/workflows/label-pr-by-title.yml"
   - ".github/workflows/plugin-checks.yml"
   - "plugins/project/skills/init-repo/files/.github/workflows/pr-checks.yml"
+  - "plugins/config/skills/setup-global/scripts/statusline.js"
+  - "plugins/aidd/references/audit-usage.md"
+  - "plugins/aidd/scripts/rate-limit-watch.js"
 ---
 
 # 重複ファイルの同期ルール
@@ -50,6 +53,7 @@ paths:
 ファイルの全体は違うが、同じ値を書いている箇所。片方だけ上げると、利用先とこのリポジトリで検査の結果がずれるため、そろえる。`check.py` は見ない。
 
 - zizmor の版（`pipx run zizmor==<版>`）：`plugins/project/skills/init-repo/files/.github/workflows/pr-checks.yml` と `.github/workflows/plugin-checks.yml`。Dependabot は `run:` の版を上げないため、手で上げる
+- `rate-limits.json` の形と書き方：`plugins/config/skills/setup-global/scripts/statusline.js`（書く側）と、`plugins/aidd/references/audit-usage.md`・`plugins/aidd/scripts/rate-limit-watch.js`（読む側）。プラグインをまたいでファイルでやり取りするため、片方だけ変えると監視が値を読めなくなる
 
 ## 組の片方を編集したとき
 

@@ -16,8 +16,8 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | `/aidd:research` | 技術調査を `aidd:research` エージェントに委譲し、引用付きで回答 |
 | `/aidd:ai-report` | セッションログを分析し、利用状況・トークンコスト・改善点をレポート化 |
 | `/aidd:docs-sync` | ブランチ差分にドキュメントが追従しているかを点検 |
-| `/aidd:harness-audit` | リポジトリが、このマーケットプレイスの設計思想と規約に合うかを、全体・差分・パスから範囲を選んで監査する。全体は init-repo からの作り直しの後や統合ブランチへのマージ前に、差分は PR の前に使う。実行前に、トークンを多く使うことと、件数・エージェント数の見込みを示して聞く |
-| `/aidd:code-audit` | コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを、全体・差分・パスから範囲を選んで監査する。各候補を敵対的に検証し、コードやテストは実行しない。`--url` を付けると、動いているサーバーを Claude in Chrome で開いて指摘を確かめ、通信・表示の速さ（LCP・CLS など）・メモリ・コンソールを測って、要件の数値か一般的な基準（Core Web Vitals など）と比べる（手元の外は読むだけ）。実行前に、件数・エージェント数の見込みを示して聞く |
+| `/aidd:harness-audit` | リポジトリが、このマーケットプレイスの設計思想と規約に合うかを、全体・差分・パスから範囲を選んで監査する。全体は init-repo からの作り直しの後や統合ブランチへのマージ前に、差分は PR の前に使う。実行前に、トークンを多く使うことと、件数・エージェント数・利用上限の使用率の見込みを示して聞く。実行中は 5 時間枠の使用率を見て、しきい値で止める |
+| `/aidd:code-audit` | コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを、全体・差分・パスから範囲を選んで監査する。各候補を敵対的に検証し、コードやテストは実行しない。`--url` を付けると、動いているサーバーを Claude in Chrome で開いて指摘を確かめ、通信・表示の速さ（LCP・CLS など）・メモリ・コンソールを測って、要件の数値か一般的な基準（Core Web Vitals など）と比べる（手元の外は読むだけ）。実行前に、件数・エージェント数・利用上限の使用率の見込みを示して聞く。実行中は 5 時間枠の使用率を見て、しきい値で止める |
 
 同梱エージェント。
 
@@ -57,7 +57,8 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | --- | --- | --- |
 | Bash ツール（Windows では Git Bash） | すべて（`date`・ヒアドキュメントなど） | 動かない。PowerShell だけの環境は対象外 |
 | `gh`（GitHub CLI。ログイン済み） | `issue-start`・`issue-pr-sync`・`pr-create`・`pr-review`・`docs-sync`・`harness-audit`・`code-audit` | Issue・PR を読めない |
-| Node.js | `issue-start`・`issue-pr-sync`・`pr-create`・SessionStart フック | 本文の文字数を数えずに進む。フックは何もせず、下書きは `/aidd:commit` を打った会話でだけ続く |
+| Node.js | `issue-start`・`issue-pr-sync`・`pr-create`・SessionStart フック・`harness-audit`・`code-audit`（利用上限の監視） | 本文の文字数を数えずに進む。フックは何もせず、下書きは `/aidd:commit` を打った会話でだけ続く。監査は、使用率を示さず、監視なしで続ける |
+| `config:setup-global` のステータスライン | `harness-audit`・`code-audit`（利用上限の監視） | 使用率の値が無く、監視なしで続ける。報告に書く |
 | Python 3.9 以上 | `ai-report` | 集計できない |
 | Claude in Chrome | `code-audit` の `--url` | 実行の前に分かる。直してやり直す・ブラウザなしで続ける・範囲を選び直す・中止から選ぶ |
 | bash 4.4 以上・perl・awk | `docs-sync`（`issue-start` の点検も） | 足りないと止まる。macOS 標準の bash 3.2 も止まる |
@@ -93,7 +94,8 @@ aidd/
 │   ├── commit-draft.js  # 下書きの手順の場所と、初回だけのお知らせを出す（AIDD_COMMIT_DRAFT=off なら出さない）
 │   └── commit-draft.md  # Claude の文脈に入れる文面
 ├── scripts/             # 複数の Skill が使うスクリプト
-│   └── body_length.js   # Issue・PR の本文の文字数を数える
+│   ├── body_length.js   # Issue・PR の本文の文字数を数える
+│   └── rate-limit-watch.js # 利用上限の 5 時間枠の使用率を読み、しきい値で止める合図を出す（harness-audit・code-audit）
 └── references/          # Skill が実行時に読む共通規約
     ├── ai-check-lines.md # PR 本文の「AI を使った確認」の欄
     ├── ask-no-answer.md # AskUserQuestion に回答が無いまま返ったときの進み方（config・project に同じ内容のコピー）
@@ -103,6 +105,7 @@ aidd/
     ├── report-format.md # 点検レポート（docs-sync・pr-review・harness-audit・code-audit）の構成
     ├── audit-scope.md   # 監査の範囲の決め方と対象の列挙（harness-audit・code-audit）
     ├── workflow-unavailable.md # Workflow が使えないときの案内（harness-audit・code-audit）
+    ├── audit-usage.md   # 利用上限の案内・実行中の監視・止めたときと再開（harness-audit・code-audit）
     ├── markdown.md      # markdownlint 準拠の書式
     ├── document.md      # SSOT・文体・構造
     ├── plain-language.md # 平易化の技法
@@ -268,6 +271,7 @@ Ref: [Extend Claude with skills](https://code.claude.com/docs/en/skills)・[Hook
 - 範囲：全体・差分・パス（ディレクトリかファイル）から選ぶ。差分は `docs-sync` と同じく、マージ先と比べる（`references/base-branch.md`）。絞っても、規約のずれと仕組みの欠けは全体を見る。この 2 つは対象の一覧に依らず、リポジトリの規約から調べるため。範囲の外との値の矛盾・重複は見つからないため、レポートの注記に「範囲」と「見ていないもの」を書く
 - 見込みの確認：Workflow は利用者に質問できないため、入口をスキルにし、件数・総量・エージェント数を示して続けるかを聞く。トークンを多く使うことは、見込みの前に伝える。費用がそのまま利用上限に数えられるため
 - Workflow が使えないとき：入口のスキルが最初に確かめ、`/config` の「Dynamic workflows」を案内する。Pro では初期設定でオフのため
+- 利用上限：一度の実行で 5 時間枠を使い切ることがあるため、見込みに使用率と実行に向く時期を添え、実行中は `scripts/rate-limit-watch.js` で 5 時間枠の使用率を見て、しきい値（既定 90%）で Workflow を止める（`references/audit-usage.md`）。使用率は、`config:setup-global` のステータスラインが書く `~/.claude/statusline/rate-limits.json` から読む。使用率はステータスラインの入力でしか取れないため。`config` が無いときは、監視なしで続ける（[P5](../../docs/policies/p05-standalone-plugin.md)）。7 日枠は止めず、人に判断を任せる。止めても数日待てないため。使う量の数値は、測っていないため示さない
 - モデル：`workflows/harness-audit-run.js` の `MODELS` で段ごとに固定する。呼ぶ人のモデルで費用が変わらないようにするため。判断の段は opus にし、質を落とさない（[V1](../../docs/values/v01-quality-over-speed.md)）。数の多い検査は sonnet にし、誤検出は検証の段で落とす。使うモデルと effort は、見込み・開始時のログ・レポートの注記・最後の報告に出す。どの設定で見た結果かを、読み手が確かめられるようにするため
 - 束ねる：エージェントは 1 体ごとに共通の前提を読むため、体数がそのまま費用になる。小さいファイルは束ねて 1 体で検査する（`BATCH`）
 - 2 段の突合：1 体が読む事実が多すぎると取りこぼすため、件数が多いときは、ディレクトリの群ごとに突き合わせてから全体で突き合わせる（`DETECT_GROUP`）
@@ -286,4 +290,4 @@ Ref: [Extend Claude with skills](https://code.claude.com/docs/en/skills)・[Hook
 - 仕様や構成との食い違い：Map の段が `docs/specs/`（機能要件・非機能要件）と `docs/architecture/`（構成要素・依存の向き・リクエストの経路）を読み、実装と突き合わせる。そのため、先に `harness-audit` で文書の食い違いを直してから動かすと、誤った仕様を前提にせずに済む
 - 一般的な考慮：文書に無い考慮（失敗の見え方・読み込みとメモリの効率・処理の置き場所の使い分けなど）も見る。ただし、使っている技術の公式の推奨か広く知られた慣行に基づき、具体的な場面（その操作・入力・データの量のとき何が起きるか）を示せるものだけにする。指摘には、根拠が仕様か一般的な考慮かを書く。リポジトリの決まりが別の作り方を決めていれば、そちらに従う（[P6](../../docs/policies/p06-common-template.md) の「同梱の決まりは既定」）
 - コメントと実装の食い違い：コメントが書く挙動と、実装の挙動を比べる。処理の中身を読む段を持つのは `code-audit` のため。コメントと README などほかの文書の値の食い違いは、ファイルをまたぐ突合を持つ `harness-audit` の「値の矛盾」が見る
-- 範囲・見込みの確認・モデルの固定・束ね方は、`harness-audit` と同じ考え方にする。範囲の決め方は `references/audit-scope.md` を 2 つのスキルで共有する。検証は候補ごとに 1 体のため、体数の上限の枠を超えた候補は検証せず、件数をレポートに書く
+- 範囲・見込みの確認・利用上限の監視・モデルの固定・束ね方は、`harness-audit` と同じ考え方にする。範囲の決め方は `references/audit-scope.md` を 2 つのスキルで共有する。検証は候補ごとに 1 体のため、体数の上限の枠を超えた候補は検証せず、件数をレポートに書く

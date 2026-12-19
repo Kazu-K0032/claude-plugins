@@ -8,7 +8,7 @@
 
 | スキル | 用途 |
 | --- | --- |
-| `/config:setup-global` | `~/.claude/settings.json` に 2 行のステータスラインと日本語での応答（`language`）を設定。`~/.claude/CLAUDE.md` に、Claude in Chrome で複数のブラウザがつながっているとき呼び出し側の PC のブラウザを使う決まり（`instructions`）を、印で囲んだ節として足す。`--instructions-only` で、この決まりだけを扱える |
+| `/config:setup-global` | `~/.claude/settings.json` に 2 行のステータスラインと日本語での応答（`language`）を設定。ステータスラインは、利用上限の値を `~/.claude/statusline/rate-limits.json` にも書き出す（`aidd` の監査が使用率を見るため）。`~/.claude/CLAUDE.md` に、Claude in Chrome で複数のブラウザがつながっているとき呼び出し側の PC のブラウザを使う決まり（`instructions`）を、印で囲んだ節として足す。`--instructions-only` で、この決まりだけを扱える |
 | `/config:setup-notify` | 応答の完了・API エラーでの中断・入力待ちを PC の通知で知らせるフックを、`~/.claude/settings.json` に足す。送り先を設定すれば、[ntfy](https://ntfy.sh/) でスマホにも届く。`--off`・`--on` で一時停止と再開（`--done-only` などで 1 種類に絞れる）、`--uninstall` で取り外し |
 | `/config:setup-desktop` | Claude がアプリを操作する準備をする。[agent-desktop](https://github.com/vercel-labs/agent-desktop) の導入（MCP への登録は任意）、アプリを閉じる操作（終了・Alt+F4・Cmd+Q）を実行前の確認にして座標のマウス操作を拒否するガード、リポジトリの専用の手段を優先する決まり（`~/.claude/CLAUDE.md`）を入れる。`--uninstall` でガードと決まりを取り外し。止まらない操作は [install.md](skills/setup-desktop/install.md#止まるもの止まらないもの) |
 | `/config:plugin-feedback` | セッション中に見つけた、このマーケットプレイスのプラグインの不具合・改善案を、下書きの承認後に `Kazu-K0032/claude-plugins` の Issue にする（関連する Issue があればコメントで追記。承認は省くこともできる）。下書きの前に、同じ件の Issue の状況と、方針とのずれを伝える |
@@ -66,10 +66,10 @@ config/
     │   ├── instructions.md        # CLAUDE.md の判定・計画・書き込み・確認
     │   ├── output-format.md       # すべて「同一」のときの報告の形
     │   ├── statusline-display.md  # ステータスラインの表示内容
-    │   ├── statusline-install.md  # スクリプトの配置と settings.json の新規作成
+    │   ├── statusline-install.md  # statusLine の判定・スクリプトの配置と settings.json の新規作成
     │   ├── verify.md              # 導入後の動作の確かめ方
     │   └── scripts/
-    │       └── statusline.js  # ステータスラインの本体（~/.claude/statusline/ へコピーして使う）
+    │       └── statusline.js  # ステータスラインの本体（~/.claude/statusline/ へコピーして使う。同じフォルダに rate-limits.json を書く）
     ├── setup-notify/
     │   ├── SKILL.md
     │   ├── install.md         # スクリプトの配置・フックの追加・動作の確かめ方
@@ -114,6 +114,7 @@ config/
 - **mod は config から直接読み込まず、スキルでコピーして入れる**。config を入れた全員に、既定で ON の指示がプロンプトのたびに足されるのを避け、使いたい人だけが入れられるようにする。読み込みは `~/.claude/settings.json` の `env.CLAUDE_CODE_PLUGIN_DIRS` で行い、プラグインの更新後は `/config:mod-output-customize` を再実行してコピーし直す（ステータスラインと同じ）
 - **スキルの手順書へのリンクは、mod で出す**。フックの `systemMessage` はリンクの書式を受け付けず、長い URL がそのまま出るため、mod の `ui.render` でテキストリンクとして描く。リンク先は、入れているプラグインの版のタグ（`~/.claude/plugins/installed_plugins.json` の版から作る）。版が `数字.数字.数字` の形でなければ入れたコミット（`gitCommitSha`）、それも使えなければ `main` を指す。タグはリリースで作られるため、版を上げてもリリース前は開けない。同じプラグインの記録が複数あって動いている版を選べないとき、手元に `SKILL.md` が無い workflow（`pr-review` など）は、リンクを出さない。止めるボタンは付けない（要らなければ mod を外す）
 - **ステータスラインのスクリプトは `~/.claude/` へコピーして使う**。プラグインは `statusLine` を設定できず、ユーザーの `settings.json` では `${CLAUDE_PLUGIN_ROOT}` が展開されないため。プラグインの更新後は `/config:setup-global` を再実行してコピーし直す
+- **ステータスラインは、利用上限の値を `rate-limits.json` に書き出す**。使用率は Claude Code がステータスラインに渡す `rate_limits` でしか取れず、`aidd` の `harness-audit`・`code-audit` が実行中の 5 時間枠の使用率を見るため。書き出し先は `statusline.js` と同じフォルダ（`~/.claude/statusline/`）。別のセッションの古い値で戻さないよう、枠ごとにリセット時刻が新しいほう（同じなら使用率が大きいほう）を残し、一時ファイルに書いて改名する。メイン会話が待っている間も書き直すよう、`statusLine` に `refreshInterval: 60` を入れる。監視は 3 分以上前の値を古いとみなすため、3 分未満にする。形は `aidd` の `references/audit-usage.md` と同じ内容で書き、片方を直したらもう片方も直す
 - **通知は `setup-notify` で入れた人にだけ出す**。config の `hooks/hooks.json` に通知のフックを置くと、config を入れた全員に、応答のたびに通知が出るため。スクリプトは、ステータスラインと同じく `~/.claude/` へコピーして使う
   - 完了の通知には Stop フックを使う。起票の提案（下）で Stop を採らないのは、毎ターン作業に割り込むため。通知のフックは標準出力に何も書かず、Claude の作業の流れを変えない
   - 毎回の通知が要らない人のために、種類ごとに止められる（`--off --done-only` など）。フックを残したままファイル 1 つで切り替えるため、次の通知から効く

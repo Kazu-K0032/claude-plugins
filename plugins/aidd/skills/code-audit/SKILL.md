@@ -25,7 +25,10 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 | `${CLAUDE_PLUGIN_ROOT}/references/base-branch.md` | 手順 3 で、差分のマージ先を決めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/viewpoints.md` | 手順 6 で Workflow を呼ぶとき（本文を渡す）。何を見るかを説明するとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/run-args.md` | 手順 6 で、Workflow に渡す `args` を作るとき |
-| `${CLAUDE_PLUGIN_ROOT}/workflows/code-audit-run.js` | 手順 4・5 で見込みを出すとき。監査の本体。モデルと effort は `MODELS`、束ね方は `BATCH`、検査しない文書は `DOC_EXT`、体数は `planned` の式と `AGENT_PLAN_LIMIT` が正典 |
+| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/estimate.md` | 手順 4 で見込みを数えるとき |
+| `${CLAUDE_PLUGIN_ROOT}/workflows/code-audit-run.js` | 手順 4・5 で見込みを出すとき。監査の本体。体数は `planned` の式と `AGENT_PLAN_LIMIT` が正典 |
+| `${CLAUDE_PLUGIN_ROOT}/references/audit-usage.md` | 手順 4〜8 で利用上限を扱うとき |
+| `${CLAUDE_PLUGIN_ROOT}/scripts/rate-limit-watch.js` | 手順 4・6 の監視のスクリプト |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/browser-check.md` | 手順 1・5・7 で、`--url` の接続を確かめ、ブラウザで指摘を確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/browser-metrics.md` | 手順 7 で、`pages` を測って基準と比べるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/errors.md` | 手順 8 で、戻り値に `stopped` か途中で止まった段があったとき |
@@ -59,15 +62,7 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 
 ### 4. 見込みを出す
 
-先に、トークンを多く使うことを伝える。多数のエージェントを動かすため、通常の会話より多く使い、プランの利用上限に数えられる。続けて、手順 3 の一覧から数える。トークン数は事前に分からないため。
-
-- 範囲：全体・差分（比べた先）・パスのどれか。差分とパスは、全体の件数も添える
-- 件数：検査するコードと、`DOC_EXT` に当たる文書の 2 つ。文書は検査せず、意図した振る舞いとして読むことを添える
-- 総量：コードの行数と KB
-- 束の数：コードを `BATCH` の決め方で数える
-- エージェント数：`planned` の式で数える。検証は候補 1 件ごとに 1 体で、候補の数だけ増えることも添える
-- モデルと effort：`MODELS` を読み、どの段をどのモデル・effort で動かすかを書く。段ごとに固定していることも添える
-- `--url` のとき：手順 1 の接続の結果と、ブラウザでの確認は手順 7 で聞くことを書く
+`estimate.md` で見込みを数えて示し、`audit-usage.md` の「見込みに添えること」で利用上限の案内を添える。一度の実行で 5 時間枠を使い切ることがあるため。
 
 ### 5. 続けるかを聞く
 
@@ -82,16 +77,18 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 - 検査するコードが 0 件なら、「全部」は出さない。Workflow 側でも止まる
 - `planned` が `AGENT_PLAN_LIMIT` を超えそうなら、「全部」は出さない。Workflow 側でも止まる
 - 手順 1 でつながらなければ、`browser-check.md` の「つながらないとき」に替える
+- 5 時間枠がしきい値以上なら、`audit-usage.md` の「始める前にしきい値以上のとき」に替える
 
 ### 6. Workflow を呼ぶ
 
 `viewpoints.md` を Read し、`run-args.md` の形で `args` を作る。Workflow ツールで、`name` に `aidd:code-audit-run` と `args` を渡して呼ぶ。
 
 - 名前で呼べなければ、`scriptPath` に `${CLAUDE_PLUGIN_ROOT}/workflows/code-audit-run.js` を渡す。どちらでも呼べなければ、`workflow-unavailable.md` に従う
+- 呼んだら `audit-usage.md` の「監視」に従い、止めたら手順 8 へ
 
 ### 7. ブラウザで確かめる
 
-`--url` があり、手順 5 でブラウザなしを選ばず、戻り値に `stopped` が無く、`file` のレポートがあれば、`browser-check.md` に従い、戻り値の `browserChecks` を確かめ、`pages` を `browser-metrics.md` で測って、レポートに書き足す。ほかは手順 8 へ進む。`file` が無いときは、書き足す先が無いため、ブラウザで確かめていないことを手順 8 で伝える。
+`--url` があり、手順 5 でブラウザなしを選ばず、監視で止めず、戻り値に `stopped` が無く、`file` のレポートがあれば、`browser-check.md` に従い、戻り値の `browserChecks` を確かめ、`pages` を `browser-metrics.md` で測って、レポートに書き足す。ほかは手順 8 へ進む。`file` が無いときは、書き足す先が無いため、ブラウザで確かめていないことを手順 8 で伝える。
 
 ### 8. 報告する
 
@@ -104,6 +101,7 @@ Workflow の戻り値から、次を伝えて終わる。戻り値に `stopped` 
 - 検証していない候補（`unverified`）と、途中で止まった段（`failed`・`notInspected`）が 0 でなければ、`errors.md` に従う
 - `file` が `null` なら、レポートを書けなかったことを伝え、上の件数を戻り値から伝える
 - `--url` のときは、URL の種類（手元・手元の外）と、確かめた件数・再現した件数・確かめなかった件数と理由、測ったページの数と、計測で見つけた件数（重大度ごと）
+- 監視の結果（`audit-usage.md` の「報告に書くこと」）
 
 ## 禁止事項
 
@@ -118,4 +116,5 @@ Workflow の戻り値から、次を伝えて終わる。戻り値に `stopped` 
 - 監査の本体は Workflow の `code-audit-run` で、このスキルはその入口になる。範囲の決め方は `harness-audit` と共有する
 - 手順 6 の実行の前に、Workflow の許可プロンプトが出る。`allowed-tools` に `Workflow` を入れていないため
 - `allowed-tools` の `Bash` は `harness-audit` と同じ読み取り。`git diff`・`git fetch` を入れない理由も同じ（P1）
+- 監視の `rate-limit-watch.js` の実行と `TaskStop` は、`allowed-tools` に入れない（P1）。`Bash(node:*)` はどのスクリプトも通し、`TaskStop` は止めるタスクを絞れないため
 - ブラウザでの確認は、Workflow ではなくこのスキルで行う。ブラウザは 1 つで、並行して動くエージェントでは操作がぶつかるため。Claude in Chrome のツールは `allowed-tools` に入れず、許可プロンプトを通す

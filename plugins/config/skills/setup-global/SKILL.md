@@ -20,7 +20,7 @@ argument-hint: "[--statusline-only | --language-only | --instructions-only（任
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-global/scripts/statusline.js` | ステータスラインの本体。手順 1 で差分を取るとき、手順 4 でコピーするとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-global/statusline-display.md` | 手順 3 で今のステータスラインと同梱版の違いを示すとき、表示について聞かれたとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-global/verify.md` | 手順 5 で動作を確かめるとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/setup-global/statusline-install.md` | 手順 4 で、スクリプトの配置・`settings.json` の新規作成をするとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/setup-global/statusline-install.md` | 手順 2〜4 で、`statusLine` の判定・スクリプトの配置・`settings.json` の新規作成をするとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-global/instructions.md` | `instructions` が対象のとき、手順 1〜5 で CLAUDE.md を扱うとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-global/browser-rule.md` | 手順 1・4 で、CLAUDE.md の節を比べる・足すとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-global/output-format.md` | 手順 2 で、すべて「同一」と報告するとき |
@@ -42,7 +42,7 @@ argument-hint: "[--statusline-only | --language-only | --instructions-only（任
 
 | 設定 | 値 | 効果 |
 | --- | --- | --- |
-| `statusLine` | `{"type": "command", "command": "node ~/.claude/statusline/statusline.js"}` | 画面下部に 2 行のステータスラインを出す |
+| `statusLine` | `{"type": "command", "command": "node ~/.claude/statusline/statusline.js", "refreshInterval": 60}` | 画面下部に 2 行のステータスラインを出す |
 | `language` | `"japanese"` | Claude の応答言語を日本語にする |
 | `instructions`（`~/.claude/CLAUDE.md`） | 印で囲んだ節（`browser-rule.md`） | 呼び出し側の PC のブラウザを使わせる |
 
@@ -66,7 +66,7 @@ argument-hint: "[--statusline-only | --language-only | --instructions-only（任
 
 | 項目 | 同一 | 未設定 | 異なる |
 | --- | --- | --- | --- |
-| `statusLine` | `type` が `command` で、`command` が `~/.claude/statusline/statusline.js` を `node` で実行している（`~` を展開した絶対パスやクォートの有無は同一とみなす。`padding` 等の他のキーは問わない） | キーが無い | 上記以外（自作スクリプト・別のコマンド） |
+| `statusLine` | `statusline-install.md` の「`statusLine` の判定」 | キーが無い | 同左 |
 | `language` | `"japanese"`（大文字小文字は問わない） | キーが無い | 別の言語 |
 | `statusline.js`（`statusLine` が対象のときのみ） | 同梱版と差分なし | ファイルが無い | 差分あり |
 | `instructions`（`~/.claude/CLAUDE.md`） | 印の中身が同梱の文面と同じ | ファイルか印が無い | 印の中身が違う（印が壊れていれば書かない） |
@@ -82,6 +82,7 @@ argument-hint: "[--statusline-only | --language-only | --instructions-only（任
 | 未設定 | 設定後の値 | 設定する / 設定しない |
 | `statusLine` が異なる（自作スクリプト） | 今のスクリプトが表示している項目の要約と、同梱版との違い（同梱版に無い項目・同梱版にしか無い項目） | 置き換え / 据え置き / 今の表示項目を同梱版に足す（下記） |
 | `statusLine` が異なる（スクリプト以外のコマンド） | 今の `command` の値と、それが表示するもの | 置き換え / 据え置き |
+| `refreshInterval` だけ異なる | 足す案（`statusline-install.md`） | 足す / 据え置き |
 | `language` が異なる | 今の値 | `"japanese"` に置き換え / 据え置き |
 | `statusline.js` が異なる | 差分の要点（どの表示が増える・減る・変わるか）。手で書き換えた形跡があれば明示する | 同梱版に更新 / 据え置き |
 | `instructions` が未設定・異なる | `instructions.md` の「計画に出す」 | 設定する・置き換え / 設定しない・据え置き |

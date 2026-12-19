@@ -4,6 +4,7 @@
 //   2 行目: Total（セッション累計トークン）/ Cost / Time（経過時間）/ Limit（利用上限の消費率）
 // 入力の仕様: https://code.claude.com/docs/ja/statusline
 // 環境変数 CLAUDE_STATUSLINE_PLAIN=1 で Powerline グリフを使わない表示に切り替える。
+// 描画のたびに、利用上限の値を同じフォルダの rate-limits.json に書き出す（saveRateLimits）。
 
 'use strict';
 
@@ -40,6 +41,7 @@ function main() {
     } catch {
       // 入力が壊れていても、ステータスラインを空にするよりは出せる分だけ出す
     }
+    saveRateLimits(data.rate_limits);
     process.stdout.write(render(data));
   });
 }
@@ -110,7 +112,7 @@ function durationLabel(cost) {
   return `Time: ${formatDuration(cost.total_duration_ms)}${api}`;
 }
 
-// 5 時間枠と 7 日枠の消費率。値が無い枠（Pro / Max 以外・初回応答前・リセット後）は出さない
+// 5 時間枠と 7 日枠の消費率。値が無い枠（Pro / Max / Ultra 以外・初回応答前・リセット後）は出さない
 function limitSegment(limits) {
   if (!limits) return null;
   const parts = [];
@@ -126,6 +128,66 @@ function limitSegment(limits) {
     max = Math.max(max, w.used_percentage);
   }
   return parts.length ? segment(levelColor(max), `Limit: ${parts.join(' / ')}`) : null;
+}
+
+// 利用上限の値を、このスクリプトと同じフォルダの rate-limits.json に書き出す。
+// aidd の code-audit・harness-audit の監視（rate-limit-watch.js）が、5 時間枠の使用率を読むため。
+//   形: { "five_hour": { "used_percentage": n, "resets_at": n }, "seven_day": { ... } }（公式の入力のまま）
+//   形を変えるときは、aidd の references/audit-usage.md と scripts/rate-limit-watch.js も直す。
+// 監視は更新時刻で値の古さを見るため、値が同じでも書く。読む側が書きかけを読まないよう、一時ファイルに書いて改名する。
+const RATE_LIMITS_FILE = path.join(__dirname, 'rate-limits.json');
+const RATE_LIMIT_WINDOWS = ['five_hour', 'seven_day'];
+
+function saveRateLimits(limits) {
+  const incoming = {};
+  for (const key of RATE_LIMIT_WINDOWS) {
+    const w = limits && limits[key];
+    if (w && typeof w.used_percentage === 'number') {
+      incoming[key] = { used_percentage: w.used_percentage, resets_at: w.resets_at };
+    }
+  }
+  // 値が無い入力（Pro / Max / Ultra 以外・初回応答前）では書かない。古い値の更新時刻を新しくしないため
+  if (Object.keys(incoming).length === 0) return;
+
+  let saved = {};
+  try {
+    saved = JSON.parse(fs.readFileSync(RATE_LIMITS_FILE, 'utf8')) || {};
+  } catch {
+    // ファイルが無い・壊れている場合は、入力の値だけで書く
+  }
+  const now = Date.now() / 1000;
+  const merged = {};
+  for (const key of RATE_LIMIT_WINDOWS) {
+    const w = newerWindow(incoming[key], validWindow(saved[key]));
+    // リセットを過ぎた枠は、使用率が 0 に戻っているため残さない
+    if (w && !(typeof w.resets_at === 'number' && w.resets_at <= now)) merged[key] = w;
+  }
+
+  const tmp = `${RATE_LIMITS_FILE}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(merged));
+    fs.renameSync(tmp, RATE_LIMITS_FILE);
+  } catch {
+    // 書けなくても表示は続ける
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      // 一時ファイルができていなければ何もしない
+    }
+  }
+}
+
+function validWindow(w) {
+  return w && typeof w.used_percentage === 'number' ? w : null;
+}
+
+// 別のセッションが古い値で再描画しても戻さないよう、リセット時刻が新しいほう、同じなら使用率が大きいほうを残す
+function newerWindow(a, b) {
+  if (!a || !b) return a || b;
+  const ra = typeof a.resets_at === 'number' ? a.resets_at : 0;
+  const rb = typeof b.resets_at === 'number' ? b.resets_at : 0;
+  if (ra !== rb) return ra > rb ? a : b;
+  return a.used_percentage >= b.used_percentage ? a : b;
 }
 
 function costLabel(cost) {
