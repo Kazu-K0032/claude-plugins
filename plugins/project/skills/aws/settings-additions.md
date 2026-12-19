@@ -33,6 +33,8 @@
 
 `.claude/hooks/guard-destructive.sh` の `patterns=(` の配列の末尾（閉じる `)` の直前）に、次のうち無いパターンを、コメントごと足す。当たったコマンドは、実行前の確認になる。deny は `aws --profile prod s3 rm` のようにオプションを挟むと当たらないため、ここで拾う。
 
+`rm|rb|mv` と `configure|login` の行は、末尾が `([[:space:]]|$)` の古い形があっても「無い」として、下の行を足す。古い行は消さずに残す。古い形は `aws configure;echo done` などを見逃すため。
+
 パターンは、フックの変数（`pre`・`end`）を使わず、展開した形で書く。古い `init-repo` のフックには変数の定義が無く、変数を使うとフックが失敗するため。
 
 ```bash
