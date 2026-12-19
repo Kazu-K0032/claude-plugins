@@ -72,7 +72,7 @@ config/
     │       └── statusline.js  # ステータスラインの本体（~/.claude/statusline/ へコピーして使う）
     ├── setup-notify/
     │   ├── SKILL.md
-    │   ├── install.md         # スクリプトの配置・フックの追加・動作の確かめ方
+    │   ├── install.md         # リポジトリ側の通知のフックの確認・スクリプトの配置・フックの追加・動作の確かめ方
     │   ├── control.md         # 通知の一時停止と再開
     │   ├── uninstall.md       # フックの取り外し
     │   ├── phone.md           # スマホでの受け取り方
