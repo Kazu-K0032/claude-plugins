@@ -12,20 +12,26 @@
 | `no-files` | 対象が渡っていない。手順 3 の一覧を確かめて呼び直す |
 | `no-code` | 範囲が文書だけで、検査するコードが無い。手順 2 で範囲を選び直す |
 | `no-viewpoints` | 観点が渡っていない。手順 6 で `viewpoints.md` の本文を `viewpoints` に入れて呼び直す |
+| `no-candidates` | `--verify` の JSON に、検証できる候補が無い。JSON のパスと中身を確かめる |
+| `load-failed` | `--verify` の JSON の読み出しが止まった。候補が無いとは限らないため、同じ指定で呼び直す |
 | `too-many-agents` | 対象が多すぎる。手順 5 で「範囲を選び直す」を選び、差分かパスに絞って呼び直す |
 | `map-failed` | システムの地図を作る段が止まった。呼び直す |
 | `cases-failed` | ケースを洗い出す段が止まった。呼び直す |
 
 ## 途中で止まった段があったとき
 
-戻り値の `notInspected`・`failed`・`unverified` のどれかが 0 でなければ、件数を伝え、再実行を勧める。その分は見ていないため、不具合が無かったとは限らない。
+戻り値の `notInspected`・`failed`・`unverified`・`skipped` のどれかが 0 でなければ、件数を伝え、次に実行するコマンドを示す。その分は見ていないため、不具合が無かったとは限らない。
 
 | 戻り値 | 伝えること |
 | --- | --- |
 | `notInspected`・`notInspectedFiles` | 検査の段で止まったファイルの件数とパス |
 | `failed`・`failedFiles` | 検証の段で止まった候補の件数と、そのファイルのパス |
-| `unverified` | エージェント数の上限のため、検証していない候補の件数 |
+| `unsaved` | エージェント数の上限で、JSON に残せなかった候補の件数（重大度の低いものから外れる） |
+| `unverified`・`unverifiedFile` | 検証の枠を超えて、検証していない候補の件数と、残した JSON のパス |
 
-- `notInspectedFiles` と `failedFiles` のどちらかにパスがあれば、2 つを合わせて重複を除き、そのパスだけを範囲にした再実行を案として示す（例：`/aidd:code-audit src/a.js src/b.js`）。全体をやり直すより、費用と時間が少なく済むため
-- `unverified` だけが 0 でないときは、範囲を分けて呼び直すよう勧める（例：ディレクトリごと）
-- 案には、範囲を絞ると、範囲の外のファイルの不具合は見ないことを添える
+- `notInspectedFiles` と、`unverifiedFile` が `null` のときの `failedFiles` にパスがあれば、合わせて重複を除き、そのパスだけを範囲にした再実行を案として示す（例：`/aidd:code-audit src/a.js src/b.js`）。全体をやり直すより、費用と時間が少なく済むため
+- `unverifiedFile` があれば、`/aidd:code-audit --verify <unverifiedFile>` を示す。検査をやり直さずに、残った候補（検証が止まった分を含む）だけを検証できるため
+- `unverified` が 0 でないのに `unverifiedFile` が `null` なら、候補の中身を残せなかったことを伝え、範囲を分けて呼び直すよう勧める（例：ディレクトリごと）
+- `--verify` のときは、上のファイルを指定した再実行と、範囲を分ける案は出さない。`skipped` か `unsaved` が 0 でないか、検証できていない候補があるのに `unverifiedFile` が `null` なら、元の JSON で `--verify` を呼び直す案を足す。読み出せなかった・残せなかった候補は、元の JSON にだけあるため
+- `skipped` が 0 でなければ、`--verify` の JSON の形が合わないか読み出せず、検証しなかった件数を伝える
+- 範囲を絞る案には、範囲の外のファイルの不具合は見ないことを添える

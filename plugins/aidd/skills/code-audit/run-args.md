@@ -1,6 +1,6 @@
 # Workflow に渡す args（code-audit）
 
-手順 6 で、Workflow（`code-audit-run`）に渡す `args` を作るときに読む。`args` は JSON の値のまま渡す（文字列にしない）。
+手順 6 で、Workflow（`code-audit-run`）に渡す `args` を作るときに読む。`--verify` の JSON を確かめるときにも読む。`args` は JSON の値のまま渡す（文字列にしない）。
 
 ```json
 {
@@ -13,7 +13,20 @@
 
 | キー | 入れるもの |
 | --- | --- |
-| `files` | 手順 3 の一覧。文書も入れる。Workflow が `DOC_EXT` で分ける |
+| `files` | 手順 3 の一覧。文書も入れる。Workflow が `DOC_EXT` で分ける。`--verify` のときは空配列 |
 | `viewpoints` | `viewpoints.md` の本文をそのまま |
-| `scope` | `kind` は `all`・`diff`・`dir`。差分なら `base`、パスなら `paths`、`total` に全体の件数を入れる |
+| `scope` | `kind` は `all`・`diff`・`dir`。差分なら `base`、パスなら `paths`、`total` に全体の件数を入れる。`--verify` のときは入れない |
 | `confirmed` | 手順 5 で利用者が続けると選んだときだけ `true`。見込みの確認を飛ばした実行を止めるため |
+| `verify` | `--verify` のときだけ入れる（下の「`--verify` の JSON を確かめる」） |
+
+## `--verify` の JSON を確かめる
+
+渡された `_unverified.json` は、1 行目だけを Read する（`limit: 1`）。1 行目の `counts` が、候補の件数（`total` と重大度ごと）。
+
+`args` には、JSON のパスだけを入れる。候補の中身は、Workflow のエージェントがファイルから読む。書き写すと、件数が多いときに渡せないため。
+
+```json
+{ "verify": { "source": "tmp/main/code-audit_20260101_120000_unverified.json" } }
+```
+
+- ファイルが無い・1 行目に `counts` が無いときは、Workflow を呼ばずに、パスと中身を確かめるよう伝えて終わる

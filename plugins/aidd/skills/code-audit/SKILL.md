@@ -3,7 +3,7 @@ name: code-audit
 description: コードからシステム全体を把握し、機能ごとに起こりうるケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違い・レイアウト耐性・反映経路と環境の差などを、全体・差分（今のブランチの変更）・パス（ディレクトリかファイル）から範囲を選んで監査する。実行前にトークンを多く使うことと、対象の件数・総量・エージェント数の見込みを示して続けるかを聞き、Workflow（code-audit-run）で各候補を敵対的に検証して tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md に出力する。コードやテストは実行しない。リリース前の点検や、大きな変更の後に、システムそのものの不具合を全体から探すときに使用する
 disable-model-invocation: true
 allowed-tools: Read, Glob, Grep, AskUserQuestion, Bash(git branch --show-current), Bash(git check-ignore:*), Bash(gh pr view:*), Edit(tmp/*/code-audit_*.md)
-argument-hint: "[範囲（任意。省略時は全体・差分・パスから質問する。例: --diff、src lib）] [--urls（任意。省略時はブラウザで確かめない。付けると、カンマ区切りで渡した URL のサーバーで指摘を確かめ、通信・表示の速さ・メモリ・コンソールを測る。例: --urls http://localhost:3000,https://stg.example.com）]"
+argument-hint: "[範囲（任意。省略時は全体・差分・パスから質問する。例: --diff、src lib）] [--urls（任意。省略時はブラウザで確かめない。付けると、カンマ区切りで渡した URL のサーバーで指摘を確かめ、通信・表示の速さ・メモリ・コンソールを測る。例: --urls http://localhost:3000,https://stg.example.com）] [--verify（任意。省略時は範囲を監査する。付けると、前回検証しなかった候補の JSON だけを検証する。例: --verify tmp/main/code-audit_20260101_120000_unverified.json）]"
 ---
 
 # コード監査（code-audit）
@@ -12,7 +12,7 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 
 仕様や構成の文書を意図した振る舞いとして読むため、先に `/aidd:harness-audit` で文書の食い違いを直してから使うと、結果が確かになる。
 
-- 外へ書き込むもの：`tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` のレポート（Workflow が書き、手順 7 で書き足す）。ファイルは直さない。コードやテストは実行しない。`--urls` のときは、ブラウザでページを開いて読み、通信・表示の速さ・メモリ・コンソールを測る。手元のサーバーでは画面を操作する（データを書き換えることがある）
+- 外へ書き込むもの：`tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` のレポート（Workflow が書き、手順 7 で書き足す）と、同じ名前の `_unverified.json`（検証しなかった候補）。ファイルは直さない。コードやテストは実行しない。`--urls` のときは、ブラウザでページを開いて読み、通信・表示の速さ・メモリ・コンソールを測る。手元のサーバーでは画面を操作する（データを書き換えることがある）
 - 人がすること：見込みを見て、続けるかを選ぶ。`--urls` のときは、確かめるものを選び、要ればログインする。レポートの指摘を読み、直すかを決める
 
 ## 参照ファイル
@@ -24,8 +24,8 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 | `${CLAUDE_PLUGIN_ROOT}/references/audit-scope.md` | 手順 2・3 で、範囲と対象を決めるとき・差分が使えないとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/base-branch.md` | 手順 3 で、差分のマージ先を決めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/viewpoints.md` | 手順 6 で Workflow を呼ぶとき（本文を渡す）。何を見るかを説明するとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/run-args.md` | 手順 6 で、Workflow に渡す `args` を作るとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/estimate.md` | 手順 4 で見込みを数えるとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/run-args.md` | 手順 6 で `args` を作るとき。`--verify` の JSON を確かめるとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/estimate.md` | 手順 4・5 で、見込みを出し、続けるかを聞くとき |
 | `${CLAUDE_PLUGIN_ROOT}/workflows/code-audit-run.js` | 手順 4・5 で見込みを出すとき。監査の本体。体数は `planned` の式と `AGENT_PLAN_LIMIT` が正典 |
 | `${CLAUDE_PLUGIN_ROOT}/references/audit-usage.md` | 手順 4〜8 で利用上限を扱うとき |
 | `${CLAUDE_PLUGIN_ROOT}/scripts/rate-limit-watch.js` | 手順 4・6 の監視のスクリプト |
@@ -38,11 +38,11 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 
 ## 想定している引数
 
-`$ARGUMENTS` は、監査の範囲。`--diff` なら差分、パス（空白区切り。ディレクトリかファイル）ならパス、空なら質問で選ぶ。`--diff` とパスが混ざっていたら、選び直してもらう（`audit-scope.md`）。`--urls <URL>,<URL>,…`（カンマ区切り）は範囲と一緒に指定できる。無いパスと、ここに無い指定（`--url` を含む）は使わず、使える指定を示して聞く。
+`$ARGUMENTS` は、監査の範囲。`--diff` なら差分、パス（空白区切り。ディレクトリかファイル）ならパス、空なら質問で選ぶ。`--diff` とパスが混ざっていたら、選び直してもらう（`audit-scope.md`）。`--urls <URL>,<URL>,…`（カンマ区切り）は範囲と一緒に指定できる。`--verify <JSON>` は、前回の `_unverified.json` の候補だけを検証する。範囲とは一緒に使えないため、混ざっていたら、どちらにするかを聞く。`--verify` と `--urls` を一緒に使うと、指摘は確かめるが、`pages` が空のため通信などは測らない。手順 8 でそのことを伝える。無いパスと、ここに無い指定（`--url` を含む）は使わず、使える指定を示して聞く。
 
 ## 出力先
 
-Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポートを書く。ブランチ名の `/` は `-` に置き換える（規約は `aidd` の `README.md` の「ブランチ名の `/` は `-` に置き換える」）。
+Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポートを書き、検証の枠を超えた候補と検証が止まった候補を、同じ名前の `_unverified.json` に残す。分けて書いた断片は `tmp/<ブランチ名>/work/code-audit/` に残る。ブランチ名の `/` は `-` に置き換える（規約は `aidd` の `README.md` の「ブランチ名の `/` は `-` に置き換える」）。
 
 手順 1 の前に、`tmp-ignore.md` で `tmp/` の除外を確かめる。
 
@@ -56,7 +56,7 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 
 ### 2. 範囲を決める
 
-`audit-scope.md` の「範囲の種類」で、全体・差分・パスのどれかに決める。
+`audit-scope.md` の「範囲の種類」で、全体・差分・パスのどれかに決める。`--verify` のときは、手順 2・3 の代わりに、`run-args.md` で JSON を確かめる。
 
 ### 3. 対象を列挙する
 
@@ -68,18 +68,7 @@ Workflow が `tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md` にレポ�
 
 ### 5. 続けるかを聞く
 
-見込みを示し、`AskUserQuestion` で選んでもらう。Workflow からは利用者に質問できないため、このスキルで聞く。選んだ範囲を一度に見るのが目的のため、「全部」を先頭に置き、ラベルに「(Recommended)」を付ける。
-
-| 選択肢 | 次の動き |
-| --- | --- |
-| 全部（N 件） | 手順 3 の一覧のまま手順 6 へ |
-| 範囲を選び直す | 手順 2 からやり直す。パスを選ぶときは、上位のディレクトリごとの件数を示す |
-| 中止 | 何もせずに終わる |
-
-- 検査するコードが 0 件なら、「全部」は出さない。Workflow 側でも止まる
-- `planned` が `AGENT_PLAN_LIMIT` を超えそうなら、「全部」は出さない。Workflow 側でも止まる
-- 手順 1 でつながらなければ、`browser-check.md` の「つながらないとき」に替える
-- 5 時間枠がしきい値以上なら、`audit-usage.md` の「始める前にしきい値以上のとき」に替える
+`estimate.md` の「続けるかを聞く」の選択肢で、`AskUserQuestion` で選んでもらう。Workflow からは利用者に質問できないため、このスキルで聞く。
 
 ### 6. Workflow を呼ぶ
 
