@@ -96,12 +96,17 @@
 
 ## ドラフトの PR での検査
 
-`.github/workflows/pr-checks.yml` が `NEW` のときだけ、ドラフトの PR で検査を動かすかを聞く。テンプレートの `pr-checks.yml` は、ドラフトの PR でも `opened`・`synchronize` のたびに動き、GitHub Actions の無料枠（実行時間）を使うため。`DIFF`・`SAME` のときは聞かず、書き換えない。`DIFF` のマージの結果は人が選ぶもので、後から書き換えないため。
+`.github/workflows/pr-checks.yml` が `NEW` で、今回の実行でコピーする（範囲の引数などで外していない）ときだけ、ドラフトの PR で検査を動かすかを聞く。テンプレートの `pr-checks.yml` は、ドラフトの PR でも `opened`・`synchronize` のたびに動き、GitHub Actions の無料枠（実行時間）を使うため。`DIFF`・`SAME` のときは聞かず、書き換えない。`DIFF` のマージの結果は人が選ぶもので、後から書き換えないため。
 
 1. 引数の補足で答えが分かれば、聞かずに計画に書く。`ドラフトでは動かさない` は「すべて動かさない」、`ドラフトでも secret-scan は動かす` は「`secret-scan` だけ動かす」と読む
 1. `AskUserQuestion` で、下の 3 つから聞く。推奨は付けない。無料枠を使い切るかは、契約・PR の数・公開か非公開かで変わり、Claude が決められないため
-1. 説明の終わりに、ドラフトを `GITHUB_TOKEN` で解除する自動化（bot など）があると、動かさない側では解除しても検査が動かないことを書く。`GITHUB_TOKEN` で起きたイベントは、新しいワークフローを起動しないため（[GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token)）。その場合は、人が解除するか「動かす」を選ぶ
-1. 「すべて動かさない」「`secret-scan` だけ動かす」が選ばれたら、手順 3 のコピーの後に、下の書き換えを `pr-checks.yml` と `.claude/rules/github-actions.md` に当てる。`github-actions.md` が `NEW` でなければ、`pr-checks.yml` だけを書き換える。「動かす」なら、何も変えない
+1. 説明の終わりに、ドラフトを `GITHUB_TOKEN` で解除する自動化（bot など）があると、動かさない側では解除しても検査が動かず、飛ばしたジョブの成功が残ったままマージできることを書く。`GITHUB_TOKEN` で起きたイベントは、新しいワークフローを起動しないため（[GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token)）。その場合は、人が解除するか「動かす」を選ぶ
+1. 「すべて動かさない」「`secret-scan` だけ動かす」が選ばれたら、手順 3 のコピーの後に、下の書き換えを `pr-checks.yml` と `.claude/rules/github-actions.md` に当てる。`pr-checks.yml` をコピーしなかったときは、どちらも書き換えない。「動かす」なら、何も変えない
+1. `github-actions.md` は、状態で当て方を変える。規約が前のままだと、後でワークフローを直すときに規約に合わせて戻され、解除しても検査が動かなくなるおそれがあるため
+   - `NEW`：コピーしたら当てる。コピーしなければ、何もしない
+   - `SAME`：差し替える行を導入計画に書き、承認を得てから当てる
+   - `DIFF`：手順 4 の扱いが決まった後に、差し替える行を示し、承認を得てから当てる
+   - 引数で据え置くと指定されたとき（`--keep-existing` など）は当てない。前からある規約に当てなかったときは、手順 6 で食い違いを伝える（`after-install.md`）
 
 | 選択肢 | 説明に書くこと |
 | --- | --- |
@@ -109,7 +114,7 @@
 | すべて動かさない | ドラフトの間は、どの検査も動かさず、解除したときと後のコミットで動かす。実行時間を最も節約できるが、混入した秘密・誤字・ワークフローの問題は、解除するまで見つからない |
 | `secret-scan` だけ動かす | ドラフトの間は、シークレットスキャンだけを動かす。秘密の混入はすぐ見つかるが、スペルチェックとワークフローの検査は、解除するまで動かず、節約はその分だけになる |
 
-`if` で飛ばしたジョブは、GitHub が成功と報告する（[Using conditions to control job execution](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions)）。ドラフトの PR はマージできないため、検査を飛ばしたまま取り込まれることはない。
+`if` で飛ばしたジョブは、GitHub が成功と報告する（[Using conditions to control job execution](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions)）。ドラフトの PR はマージできず、解除すると検査が動くため、検査を飛ばしたまま取り込まれない。例外は `GITHUB_TOKEN` で解除した場合で、検査が動かず、飛ばしたジョブの成功が残ったままマージできる。
 
 ### pr-checks.yml の書き換え
 
@@ -119,7 +124,7 @@
 
 ### github-actions.md の書き換え
 
-「トリガーを決める場合」の `pull_request` の行を、次に差し替える。書き換えた `pr-checks.yml` と規約が食い違わないようにするため。
+「トリガーを決める場合」の `pull_request` の行を、次に差し替える（行が無ければ足す）。書き換えた `pr-checks.yml` と規約が食い違わないようにするため。
 
 ```markdown
 - `pull_request` は要る `types` だけに絞る。コードの検査なら `[opened, reopened, synchronize, ready_for_review]`（`closed` 等の不要なトリガーを除外）。ドラフトの PR では、ジョブに `if: ${{ github.event.pull_request.draft == false }}` を付けて飛ばし、解除したとき（`ready_for_review`）に動かす。GitHub Actions の実行時間を節約するため
