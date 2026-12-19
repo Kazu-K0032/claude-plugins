@@ -33,16 +33,21 @@
 
 `.claude/hooks/guard-destructive.sh` の `patterns=(` の配列の末尾（閉じる `)` の直前）に、次のうち無いパターンを、コメントごと足す。当たったコマンドは、実行前の確認になる。deny は `aws --profile prod s3 rm` のようにオプションを挟むと当たらないため、ここで拾う。
 
+`rm|rb|mv` と `configure|login` の行は、末尾が `([[:space:]]|$)` の古い形があっても「無い」として、下の行を足す。古い行は消さずに残す。古い形は `aws configure;echo done` などを見逃すため。
+
+パターンは、フックの変数（`pre`・`end`）を使わず、展開した形で書く。古い `init-repo` のフックには変数の定義が無く、変数を使うとフックが失敗するため。
+
 ```bash
-# S3 の削除・移動。--profile などのオプションを、s3 の前後に挟んだ形も拾う
-'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?s3[[:space:]]+([^;&|]*[[:space:]])?(rm|rb|mv)([[:space:]]|$)'
+# S3 の削除・移動。--profile などのオプションを、s3 の前後に挟んだ形も拾う。
+# 語の終わりは ; & | ( ) < > でも区切り、手前はリダイレクト（2>&1・&>log）の & を越えて探す
+'(^|[^[:alnum:]_-])aws[[:space:]]+(([^;&|]|>&|&>)*[[:space:]])?s3[[:space:]]+(([^;&|]|>&|&>)*[[:space:]])?(rm|rb|mv)([[:space:];&|()<>]|$)'
 # --delete 付きの aws s3 sync。送り先にあって送り元に無いファイルが消える
 '(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?s3[[:space:]]+([^;&|]*[[:space:]])?sync[[:space:]][^;&|]*--delete'
 # 各サービスの削除（delete-*・terminate-*）。消したリソースは戻せない。
 # 操作名の前の語は文字を限らない。プロファイル名などに _ や . が入るため
 '(^|[^[:alnum:]_-])aws[[:space:]]+[^;&|]*[[:space:]](delete|terminate)-'
 # ログインと認証情報の設定。どのアカウントを操作するかは人が決める
-'(^|[^[:alnum:]_-])aws[[:space:]]+([^;&|]*[[:space:]])?(configure|login|sso[[:space:]]+login)([[:space:]]|$)'
+'(^|[^[:alnum:]_-])aws[[:space:]]+(([^;&|]|>&|&>)*[[:space:]])?(configure|login|sso[[:space:]]+login)([[:space:];&|()<>]|$)'
 ```
 
 ## フックの配線を確かめる

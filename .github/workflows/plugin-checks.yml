@@ -6,7 +6,8 @@ on:
     branches: [main, develop]
     # edited は、マージ先の付け替えで動き直すため。既定の 3 つだけだと、前のマージ先での結果が残る
     # タイトル・本文の編集でも動くが、条件で飛ばさない。飛ばしたジョブは成功と報告され、前の失敗を隠すため
-    types: [opened, synchronize, reopened, edited]
+    # ready_for_review は、下書きの間に飛ばした検査を、レビュー待ちにしたときに動かすため（飛ばす条件は check ジョブ）
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   # release.yml から呼ぶ。Actions が GITHUB_TOKEN で作ったリリースの PR では、pull_request で動かないため
   workflow_call:
     inputs:
@@ -24,6 +25,11 @@ permissions: {}
 jobs:
   check:
     name: 整合チェックとマニフェストの検証
+    # 下書きの PR では飛ばし、レビュー待ちにしたときと、その後のコミットで動かす
+    # bot の PR は下書きでも動かす。claude-issue-to-pr.yml は下書きのまま CI の結果を待って直し、GITHUB_TOKEN でレビュー待ちにする。
+    # GITHUB_TOKEN で解除しても検査は起動しないため、bot の PR を飛ばすと、一度も検査されないまま成功と扱われる
+    # release.yml から呼ぶとき（workflow_call）は、event_name が pull_request でないため、動く
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.event.pull_request.user.type == 'Bot' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -74,15 +80,19 @@ jobs:
         run: node --test plugins/project/skills/gas/files/tests/*.test.js
 
       - name: フックのテスト
-        # guard-destructive.sh の 2 つのコピー（このリポジトリと init-repo の雛形）に、止める入力と通す入力を当てる
+        # guard-destructive.sh の 2 つのコピー（このリポジトリと init-repo の雛形）と、terraform の guard-terraform.sh に、止める入力と通す入力を当てる
         # ランナーには jq があるため、jq あり・なしの両方の経路を動かす
         run: |
           bash .github/scripts/test-guard-destructive.sh \
             .claude/hooks/guard-destructive.sh \
             plugins/project/skills/init-repo/files/.claude/hooks/guard-destructive.sh
+          bash .github/scripts/test-guard-terraform.sh \
+            plugins/project/skills/terraform/files/.claude/hooks/guard-terraform.sh
 
   workflow-check:
     name: ワークフローの検査
+    # 条件の理由は check ジョブと同じ
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false || github.event.pull_request.user.type == 'Bot' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
