@@ -15,6 +15,8 @@ trap 'echo "guard-terraform.sh が判定できなかったため止めた（jq �
 
 # terraform と、サブコマンドの前に置けるオプション（-chdir=<ディレクトリ> など）までに当たる正規表現
 tf='(^|[^[:alnum:]_-])terraform([[:space:]]+-[^[:space:]]+)*[[:space:]]+'
+# サブコマンドの語の終わり。空白・行末のほか ; & | ( ) < > でも区切る。terraform apply;echo や (terraform apply) を見逃さないため
+end='([[:space:];&|()<>]|$)'
 
 # terraform の語が入力のどこにも無ければ、jq を使わずに素通りさせる。jq が無い環境で、terraform と関係ないコマンドまで止めないため。
 # JSON の中では改行・タブが \n・\t と書かれる。前も後ろも \n・\t のことがあるため、語だけで見る（空白の並びは、取り出した後の $tf で見る）。
@@ -67,20 +69,20 @@ deny_patterns=(
 )
 
 for p in "${deny_patterns[@]}"; do
-  if printf '%s' "$normalized" | grep -qE "${tf}${p}([[:space:]]|$)"; then
+  if printf '%s' "$normalized" | grep -qE "${tf}${p}${end}"; then
     deny "Terraform でインフラや state を変えるコマンドは、人が実行する: $command
 Claude は terraform plan -out=tfplan までを行い、plan の結果を示して、人に terraform apply tfplan を頼むこと。"
   fi
 done
 
 # init で state を別の backend へ移すと、移す先を誤ったときに state が失われる
-if printf '%s' "$normalized" | grep -qE "${tf}init([[:space:]]|$)" &&
-  printf '%s' "$normalized" | grep -qE '[[:space:]]-(migrate-state|force-copy)([[:space:]=]|$)'; then
+if printf '%s' "$normalized" | grep -qE "${tf}init${end}" &&
+  printf '%s' "$normalized" | grep -qE '[[:space:]]-(migrate-state|force-copy)([[:space:]=;&|()<>]|$)'; then
   deny "state を移す terraform init は、人が実行する: $command"
 fi
 
 # plan は保存して、人が中身を確かめた plan だけを apply する。-target は一部だけを反映し、設定と実際のずれに気づけなくなる
-if printf '%s' "$normalized" | grep -qE "${tf}plan([[:space:]]|$)"; then
+if printf '%s' "$normalized" | grep -qE "${tf}plan${end}"; then
   if printf '%s' "$normalized" | grep -qE '[[:space:]]-target(=|[[:space:]])'; then
     deny "terraform plan で -target を使わない: $command
 一部だけを反映すると、設定と実際のずれに気づけなくなる。復旧などの例外の場面では、人が実行する。"
@@ -94,7 +96,7 @@ fi
 # workspace の切り替えはインフラを変えないが、誤った workspace のまま plan すると別の環境の plan ができる。
 # workspace で環境を分けている既存の構成では plan に要るため、止めずに承認を求める。
 # 同じコマンドの中の止める操作を先に判定するため、最後に置く
-if printf '%s' "$normalized" | grep -qE "${tf}workspace[[:space:]]+select([[:space:]]|$)"; then
+if printf '%s' "$normalized" | grep -qE "${tf}workspace[[:space:]]+select${end}"; then
   jq -n --arg reason "terraform workspace を切り替える: $command
 切り替え先が、作業する環境の workspace かを確かめてから承認すること。" '{
   hookSpecificOutput: {
