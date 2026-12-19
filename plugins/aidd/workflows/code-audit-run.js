@@ -214,7 +214,7 @@ const VERDICT_SCHEMA = {
       type: 'object',
       additionalProperties: false,
       required: ['possible', 'page', 'steps', 'observe', 'mutates'],
-      description: '動いているサーバーをブラウザで開いて、この指摘を確かめられるか。スキルが --url のときに使う',
+      description: '動いているサーバーをブラウザで開いて、この指摘を確かめられるか。スキルが --urls のときに使う',
       properties: {
         possible: { type: 'boolean', description: '画面の表示・コンソール・ネットワークの記録で確かめられれば true' },
         page: { type: 'string', description: '開く URL のパス（例: /login）。possible=false なら空文字' },
@@ -657,7 +657,7 @@ return {
   failedFiles,
   notInspected,
   notInspectedFiles,
-  // スキルが --url のときに使う。ブラウザで確かめられる確定指摘と、画面・API のルート
+  // スキルが --urls のときに使う。ブラウザで確かめられる確定指摘と、画面・API のルート
   browserChecks: confirmed
     .filter((v) => v.browser && v.browser.possible)
     .map((v) => ({ id: v.id, severity: v.severity, file: v.file, line: v.line, problem: v.problem, ...v.browser })),
