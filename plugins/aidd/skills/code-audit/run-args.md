@@ -15,7 +15,7 @@
 | --- | --- |
 | `files` | 手順 3 の一覧。文書も入れる。Workflow が `DOC_EXT` で分ける。`--verify` のときは空配列 |
 | `viewpoints` | `viewpoints.md` の本文をそのまま |
-| `scope` | `kind` は `all`・`diff`・`dir`。差分なら `base`、パスなら `paths`、`total` に全体の件数を入れる。`--verify` のときは入れない |
+| `scope` | `kind` は `all`・`diff`・`dir`。差分なら `base`、パスなら `paths`、`total` に全体の件数を入れる。差分をディレクトリで分けたときは、`paths` にそのディレクトリを入れる。`--verify` のときは入れない |
 | `confirmed` | 手順 5 で利用者が続けると選んだときだけ `true`。見込みの確認を飛ばした実行を止めるため |
 | `verify` | `--verify` のときだけ入れる（下の「`--verify` の JSON を確かめる」） |
 
