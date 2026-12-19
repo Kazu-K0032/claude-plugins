@@ -1,6 +1,6 @@
 ---
 name: code-audit
-description: コードからシステム全体を把握し、機能ごとに起こりうるケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを、全体・差分（今のブランチの変更）・パス（ディレクトリかファイル）から範囲を選んで監査する。実行前にトークンを多く使うことと、対象の件数・総量・エージェント数の見込みを示して続けるかを聞き、Workflow（code-audit-run）で各候補を敵対的に検証して tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md に出力する。コードやテストは実行しない。リリース前の点検や、大きな変更の後に、システムそのものの不具合を全体から探すときに使用する
+description: コードからシステム全体を把握し、機能ごとに起こりうるケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違い・レイアウト耐性・反映経路と環境の差などを、全体・差分（今のブランチの変更）・パス（ディレクトリかファイル）から範囲を選んで監査する。実行前にトークンを多く使うことと、対象の件数・総量・エージェント数の見込みを示して続けるかを聞き、Workflow（code-audit-run）で各候補を敵対的に検証して tmp/<ブランチ名>/code-audit_<yyyymmdd_hhmmss>.md に出力する。コードやテストは実行しない。リリース前の点検や、大きな変更の後に、システムそのものの不具合を全体から探すときに使用する
 disable-model-invocation: true
 allowed-tools: Read, Glob, Grep, AskUserQuestion, Bash(git branch --show-current), Bash(git check-ignore:*), Bash(gh pr view:*), Edit(tmp/*/code-audit_*.md)
 argument-hint: "[範囲（任意。省略時は全体・差分・パスから質問する。例: --diff、src lib）] [--urls（任意。省略時はブラウザで確かめない。付けると、カンマ区切りで渡した URL のサーバーで指摘を確かめ、通信・表示の速さ・メモリ・コンソールを測る。例: --urls http://localhost:3000,https://stg.example.com）]"
@@ -8,7 +8,7 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 
 # コード監査（code-audit）
 
-コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違いを監査する。脆弱性（claude-security）と、設計思想・規約への適合（`harness-audit`）は扱わない。
+コードからシステムの地図を作り、機能ごとにケースを洗い出して、`viewpoints.md` の観点（バグ・考慮漏れ・レイアウト耐性など）で監査する。脆弱性（claude-security）、設計思想・規約への適合（`harness-audit`）、ブラウザごとの差（Chrome を前提にするため）は扱わない。
 
 仕様や構成の文書を意図した振る舞いとして読むため、先に `/aidd:harness-audit` で文書の食い違いを直してから使うと、結果が確かになる。
 
@@ -33,6 +33,7 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/browser-metrics.md` | 手順 7 で、`pages` を測って基準と比べるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/result-report.md` | 手順 8 で、伝えることを決めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/errors.md` | 手順 8 で、戻り値に `stopped` か途中で止まった段があったとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/code-audit/pr-review-coverage.md` | `pr-review` の観点を足す・直すとき（保守） |
 | `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |
 
 ## 想定している引数
@@ -106,6 +107,7 @@ Workflow の戻り値から、`result-report.md` の項目を伝えて終わる�
 ## 保守
 
 - 監査の本体は Workflow の `code-audit-run` で、このスキルはその入口になる。範囲の決め方は `harness-audit` と共有する
+- `pr-review` の観点を足したら、`viewpoints.md` と `code-audit-run.js` の `VIEWPOINTS` もそろえる。対応は `pr-review-coverage.md` に書く
 - 手順 6 の実行の前に、Workflow の許可プロンプトが出る。`allowed-tools` に `Workflow` を入れていないため
 - `allowed-tools` の `Bash` は `harness-audit` と同じ読み取り。`git diff`・`git fetch` を入れない理由も同じ（P1）
 - 監視の `rate-limit-watch.js` の実行と `TaskStop` は、`allowed-tools` に入れない（P1）。`Bash(node:*)` はどのスクリプトも通し、`TaskStop` は止めるタスクを絞れないため
