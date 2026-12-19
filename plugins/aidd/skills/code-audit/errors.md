@@ -20,18 +20,21 @@
 
 ## 途中で止まった段があったとき
 
-戻り値の `notInspected`・`failed`・`unverified`・`skipped` のどれかが 0 でなければ、件数を伝え、次に実行するコマンドを示す。その分は見ていないため、不具合が無かったとは限らない。
+戻り値の `notInspected`・`failed`・`unverified`・`skipped`・`sweep.stopped` のどれかが 0 でないか、`groupStopped` が `true` なら、件数を伝え、次に実行するコマンドを示す。その分は見ていないため、不具合が無かったとは限らない。
 
 | 戻り値 | 伝えること |
 | --- | --- |
 | `notInspected`・`notInspectedFiles` | 検査の段で止まったファイルの件数とパス |
 | `failed`・`failedFiles` | 検証の段で止まった候補の件数と、そのファイルのパス |
 | `unsaved` | エージェント数の上限で、JSON に残せなかった候補の件数（重大度の低いものから外れる） |
-| `unverified`・`unverifiedFile` | 検証の枠を超えて、検証していない候補の件数と、残した JSON のパス |
+| `unverified`・`unverifiedFile` | 検証していない候補の件数と、残した JSON のパス。検証の枠を超えた分と、同じ型の探索の束ごとの上限を超えた分（`sweep.unverified`） |
+| `groupStopped` | 原因の束にまとめる段が止まったこと。指摘は 1 件ずつの束になり、同じ型の箇所は探していない |
+| `sweep.stopped` | 同じ型の探索が止まった束の数（束の名前はレポートの注記にある）。その束の同じ型の箇所は、探していない |
 
 - `notInspectedFiles` と、`unverifiedFile` が `null` のときの `failedFiles` にパスがあれば、合わせて重複を除き、そのパスだけを範囲にした再実行を案として示す（例：`/aidd:code-audit src/a.js src/b.js`）。全体をやり直すより、費用と時間が少なく済むため
 - `unverifiedFile` があれば、`/aidd:code-audit --verify <unverifiedFile>` を示す。検査をやり直さずに、残った候補（検証が止まった分を含む）だけを検証できるため
+- `mode` が `audit` で、`groupStopped` が `true` か `sweep.stopped` が 0 でなければ、今回と同じ指定で監査し直すコマンドを示す（例：`/aidd:code-audit --diff`）。`--verify` では、同じ型を探さないため
 - `unverified` が 0 でないのに `unverifiedFile` が `null` なら、候補の中身を残せなかったことを伝え、範囲を分けて呼び直すよう勧める（例：ディレクトリごと）
 - `--verify` のときは、上のファイルを指定した再実行と、範囲を分ける案は出さない。`skipped` か `unsaved` が 0 でないか、検証できていない候補があるのに `unverifiedFile` が `null` なら、元の JSON で `--verify` を呼び直す案を足す。読み出せなかった・残せなかった候補は、元の JSON にだけあるため
 - `skipped` が 0 でなければ、`--verify` の JSON の形が合わないか読み出せず、検証しなかった件数を伝える
-- 範囲を絞る案には、範囲の外のファイルの不具合は見ないことを添える
+- 範囲を絞る案には、範囲の外のファイルは同じ型の探索でしか見ないことを添える

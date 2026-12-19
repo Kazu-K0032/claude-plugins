@@ -7,31 +7,35 @@ export const meta = {
   // 範囲の絞り込み（差分・パス）はスキル側で済ませてあり、ここでは files をそのまま対象にする。
   // 文書（.md など）は検査せず、意図した振る舞いとして Map の段に渡す。
   // 実行前に件数と体数の見込みを示して利用者の確認を取るのはスキル側（workflow からは利用者に質問できない）。
-  // コードやテストは実行しない。出力は tmp/<branch>/code-audit_<timestamp>.md と、検証できていない候補があるときの同じ名前の _unverified.json
-  // （分けて書いたときは tmp/<branch>/work/code-audit/ の断片も残る）のみ。修正は行わない。
+  // コードやテストは実行しない。出力は tmp/<branch>/code-audit_<timestamp>.md と、同じ名前の _groups.md（確定指摘があるときの原因の束）・
+  // _unverified.json（検証できていない候補があるとき。分けて書いたときは tmp/<branch>/work/code-audit/ の断片も残る）のみ。修正は行わない。
   name: 'code-audit-run',
   description:
-    'コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違い・レイアウト耐性・反映経路と環境の差・対になる部品の食い違い・入力の型の網羅の候補を束ごとに出し、1 件ずつ敵対的に検証して tmp/<branch>/code-audit_<timestamp>.md に書く。検証の枠を超えた候補と検証が止まった候補は _unverified.json に残し、args の verify に渡すとその候補だけを検証する。範囲は全体・差分・パス（ディレクトリかファイル）。費用が大きいため直接は呼ばず、見込みを示して確認を取る /aidd:code-audit から呼ぶ（args で { files, viewpoints, scope, confirmed: true } を渡す）',
+    'コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違い・レイアウト耐性・反映経路と環境の差・対になる部品の食い違い・入力の型の網羅の候補を束ごとに出し、1 件ずつ敵対的に検証して tmp/<branch>/code-audit_<timestamp>.md に書く。確定指摘は原因の束にまとめて _groups.md に書き、束ごとに同じ型の箇所を範囲の外も含めて全体から探して検証する。検証の枠を超えた候補と検証が止まった候補は _unverified.json に残し、args の verify に渡すとその候補だけを検証する。範囲は全体・差分・パス（ディレクトリかファイル）。費用が大きいため直接は呼ばず、見込みを示して確認を取る /aidd:code-audit から呼ぶ（args で { files, viewpoints, scope, confirmed: true } を渡す）',
   // phases の model は進み具合の表示に使う。下の MODELS とそろえる（meta は純粋なリテラルのため、定数を参照できない）
   phases: [
     { title: 'Map', detail: '入口・モジュールの境界・データの流れ・外部との入出力・状態・前提をまとめ、機能の一覧を作る', model: 'opus' },
     { title: 'Cases', detail: '地図の機能ごとに、観点から確かめるケースを列挙する', model: 'opus' },
     { title: 'Inspect', detail: '小さいファイルは束ねて、ケースを当てて候補を出す', model: 'sonnet' },
     { title: 'Verify', detail: '候補を 1 件ずつ、呼び出し元・ガード・テスト・仕様をたどって敵対的に検証する', model: 'opus' },
-    { title: 'Report', detail: '確定指摘を重大度別に分け、推奨アクションを添えて tmp/<branch>/code-audit_<timestamp>.md へ書く', model: 'sonnet' },
+    { title: 'Group', detail: '確定指摘を原因の束にまとめ、共通の直し方と直す単位を決める', model: 'opus' },
+    { title: 'Sweep', detail: '束ごとに、同じ型の箇所をリポジトリ全体から探す。見つけた箇所は Verify の段で検証する', model: 'sonnet' },
+    { title: 'Report', detail: '確定指摘を重大度別に分け、束で組んだ推奨アクションを添えて tmp/<branch>/code-audit_<timestamp>.md へ書く', model: 'sonnet' },
   ],
 }
 
 // --- 段ごとのモデルと effort ---
 // 呼び出し元のモデルに任せると、費用が呼ぶ人のモデルで変わるため固定する（harness-audit-run.js と同じ考え方）。
-// 地図・ケースの洗い出し・検証は判断の質が結果を決めるため、opus / high で質を落とさない（V1）。
-// 各ファイルの検査は数が多いため sonnet にし、経路をたどる判断が入るぶん effort を上げる。誤検出は検証の段で落とす。
+// 地図・ケースの洗い出し・検証・原因の束は判断の質が結果を決めるため、opus にして質を落とさない（V1）。
+// 各ファイルの検査と同じ型の探索は数が多いため sonnet にし、経路をたどる判断が入るぶん effort を上げる。誤検出は検証の段で落とす。
 // モデルを変えたら、meta.phases の model も合わせて直す。
 const MODELS = {
   map: { model: 'opus', effort: 'high' },
   cases: { model: 'opus', effort: 'high' },
   inspect: { model: 'sonnet', effort: 'high' },
   verify: { model: 'opus', effort: 'high' },
+  group: { model: 'opus', effort: 'medium' },
+  sweep: { model: 'sonnet', effort: 'high' },
   report: { model: 'sonnet', effort: 'medium' },
 }
 // MODELS を、同じモデルと effort の段ごとにまとめた 1 行の文にする（例: opus・high（map・cases・verify） / sonnet・medium（report））。
@@ -62,8 +66,15 @@ const DOC_EXT = /\.(md|mdx|rst|adoc)$|(?<!(^|\/)((requirements|constraints)[^/]*
 // 実行前に数えられる体数（候補の検証を除く）がこれを超えたら実行しない。
 const AGENT_LIMIT = 1000
 const AGENT_PLAN_LIMIT = 900
-// レポートの段の体数（書き出し先を決める 1 体と、レポートを書く 1 体）
-const REPORT_AGENTS = 2
+// レポートの段の体数（書き出し先を決める 1 体・レポートを書く 1 体・原因の束を書く 1 体）
+const REPORT_AGENTS = 3
+// --- 同じ型の探索 ---
+// 原因の束ごとに 1 体が、同じ型の箇所をリポジトリ全体から探す。探す束は重いものから groups 個まで。
+// 見つけた箇所は束ごとに perGroup 件まで検証し、その分の体数（SWEEP_RESERVE）は検証の枠から先に取り分ける。
+// 1 体が返すのは perGroup の 2 倍まで。検証しない分は _unverified.json に残す
+const SWEEP = { groups: 20, perGroup: 5 }
+const SWEEP_RESERVE = SWEEP.groups * SWEEP.perGroup
+const SWEEP_RETURN = SWEEP.perGroup * 2
 // 検証しなかった候補の JSON は、この件数ずつ 1 体が読み書きする。1 体に全件を扱わせると、出力やコンテキストの上限に当たるため
 const UNVERIFIED_PER_AGENT = 25
 // 上の JSON を書く体数の分として、検証の枠から先に取り分ける。件数は検査するまで分からないため固定の値にし、
@@ -274,6 +285,48 @@ const VERDICT_SCHEMA = {
   },
 }
 
+// Group: 原因の束
+const GROUP_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['groups'],
+  properties: {
+    groups: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'cause', 'findingIds', 'fix', 'unit', 'pattern'],
+        properties: {
+          name: { type: 'string', description: '束の名前（例: page・query の不正値で 500）' },
+          cause: { type: 'string', description: '共通の原因（1〜2 文）' },
+          findingIds: { type: 'array', items: { type: 'string' }, description: 'この束に入る指摘の id' },
+          fix: { type: 'string', description: '共通の直し方（1〜2 文）' },
+          unit: { type: 'string', description: '直す単位（Issue・PR の分け方の目安と、一緒に直すファイル）' },
+          pattern: { type: 'string', description: '同じ型の箇所を探す手がかり（Grep の正規表現か語と、当てはまる条件）。探しようが無ければ空文字' },
+        },
+      },
+    },
+  },
+}
+
+// Sweep: 同じ型の箇所の候補。ファイルをまたぐため、file を持つ
+const SWEEP_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['candidates'],
+  properties: {
+    candidates: {
+      type: 'array',
+      items: {
+        ...CANDIDATE_SCHEMA,
+        required: ['file', ...CANDIDATE_SCHEMA.required],
+        properties: { file: { type: 'string' }, ...CANDIDATE_SCHEMA.properties },
+      },
+    },
+  },
+}
+
 // Report: 書き出し先と、書き込んだパス
 const PATHS_SCHEMA = {
   type: 'object',
@@ -320,6 +373,29 @@ const uniq = (list) => [...new Set(list)]
 // 重大度の高い順に並べる（同じ重大度は、元の順のまま）
 const bySeverity = (list) => [...list].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity))
 const str = (v) => (typeof v === 'string' ? v : '')
+// 1 行の文にする。Markdown の見出しや箇条書きに入れても、行が分かれないようにするため
+const oneLine = (v) => str(v).replace(/\s+/g, ' ').trim()
+// 同じ箇所かを、ファイルと行の範囲の重なりで見る。同じ型の探索は、もう挙がっている箇所を、行をずらして返すことがあるため。
+// WIDE_SPAN 行以上の範囲は、中に別の不具合がありうるため、開始行だけを見る。行が数字でないときは、書かれた文字で比べる
+const WIDE_SPAN = 30
+function spanOf(c) {
+  const m = str(c.line).match(/(\d+)(?:\s*[-–~〜]\s*L?(\d+))?/)
+  if (!m) return null
+  const from = Number(m[1])
+  const to = Number(m[2] || m[1])
+  return [from, to > from && to - from < WIDE_SPAN ? to : from]
+}
+function sameSpot(a, b) {
+  if (a.file !== b.file) return false
+  const x = spanOf(a)
+  const y = spanOf(b)
+  if (!x || !y) return str(a.line).trim() === str(b.line).trim()
+  return x[0] <= y[1] && y[0] <= x[1]
+}
+const inSpots = (list, c) => list.some((x) => sameSpot(x, c))
+// 探索が返すパスの区切りと先頭をそろえる。表記が違うと、もう挙がっている箇所を除けないため。
+// 絶対パスは、相対パスへ推測で直すと別のファイルを指しうるため、直さずに、指示で相対パスにさせる
+const relPath = (file) => str(file).replace(/\\/g, '/').replace(/^\.\//, '')
 
 // --- 候補 ---
 // 検証に渡せる形にそろえる。--verify で渡された JSON の候補と、JSON に残す候補にも使う
@@ -359,7 +435,8 @@ function verifySourceOf(raw) {
 
 // --- 範囲の説明 ---
 // 呼び出し元が絞り込んだ範囲（全体・差分・パス）を、レポートの注記に書く文にする。
-// 範囲の外のファイルは、経路をたどるために読むだけで、不具合は見ないため、見ていないものとして書く。
+// 範囲の外のファイルは、経路をたどるために読み、不具合は同じ型の探索でだけ探すため、見ていないものとして書く
+// （探したときは、レポートを書く前に、そのことを書き足す）。
 function parseScope(raw) {
   if (!raw || typeof raw !== 'object' || !['all', 'diff', 'dir'].includes(raw.kind)) return null
   return {
@@ -493,9 +570,9 @@ const scopeNote = verifyMode
   : describeScope(scope, entries.length)
 
 const batches = verifyMode ? [] : makeBatches(codeEntries)
-// Map 1・Cases 1・Inspect が束の数・Report が REPORT_AGENTS。--verify のときは、候補の読み出しと Report だけ。
-// 候補の検証は候補の数だけ増えるため、ここには入れない
-const planned = verifyMode ? verifyInput.loaders + REPORT_AGENTS : 1 + 1 + batches.length + REPORT_AGENTS
+// Map 1・Cases 1・Inspect が束の数・Group 1・Sweep が SWEEP.groups・Report が REPORT_AGENTS。
+// --verify のときは、候補の読み出しと Group と Report だけ。候補の検証は候補の数だけ増えるため、ここには入れない
+const planned = verifyMode ? verifyInput.loaders + 1 + REPORT_AGENTS : 1 + 1 + batches.length + 1 + SWEEP.groups + REPORT_AGENTS
 if (planned > AGENT_PLAN_LIMIT) {
   log(
     `コード ${codeFiles.length} ファイル（束 ${batches.length}）で、エージェントが ${planned} 体以上要る。` +
@@ -503,8 +580,12 @@ if (planned > AGENT_PLAN_LIMIT) {
   )
   return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'too-many-agents' }
 }
+// 同じ型の探索の検証の分を、先に取り分ける。--verify では探さないため取り分けない。
+// 残りが少ないときは半分までにする。候補の検証が 1 件もできなくならないようにするため
+const budgetPool = Math.max(0, AGENT_LIMIT - planned - UNVERIFIED_RESERVE - 5)
+const sweepReserve = verifyMode ? 0 : Math.min(SWEEP_RESERVE, Math.floor(budgetPool / 2))
 // 候補の検証に使える体数。超えた候補は検証せず、_unverified.json に残す
-const budgetLimit = Math.max(0, AGENT_LIMIT - planned - UNVERIFIED_RESERVE - 5)
+const budgetLimit = budgetPool - sweepReserve
 const verifyBudget = testVerifyBudget === null ? budgetLimit : Math.min(budgetLimit, testVerifyBudget)
 // 束ごとに均等に配る枠。割り切れない分と使われなかった分は、最後に残りの候補へ重大度の順に配る
 const quota = batches.length ? Math.floor(verifyBudget / batches.length) : 0
@@ -513,7 +594,7 @@ if (verifyMode) {
 } else {
   log(
     `コード ${codeFiles.length} ファイル / 文書 ${docFiles.length} ファイル / 束 ${batches.length} / 候補の検証を除くエージェント ${planned} 体` +
-      `（検証は ${verifyBudget} 体まで。束ごとに ${quota} 体）`
+      `（検証は ${verifyBudget} 体まで。束ごとに ${quota} 体。同じ型の探索の検証に、別に ${sweepReserve} 体）`
   )
 }
 if (testVerifyBudget !== null) log(`テスト用の指定（testVerifyBudget=${testVerifyBudget}）で、検証の枠を ${verifyBudget} 体にしている`)
@@ -766,7 +847,173 @@ if (verifyMode) {
 
 // 確定指摘に F1, F2… の id を振る。レポートの見出しと、スキルがブラウザで確かめた結果を書き足すときの目印にするため
 const confirmed = verdictsAll.filter((v) => v.isReal).map((v, i) => ({ id: `F${i + 1}`, ...v }))
+// 同じ型の探索で落とした分は含めない。候補の数（candidateCount）と合わせて数えられるようにするため
 const dropped = verdictsAll.length - confirmed.length
+
+// 4. Group: 確定指摘を原因の束にまとめる。直す計画を束で立てられるようにし、同じ型の探索の手がかりにするため
+const findingById = new Map(confirmed.map((f) => [f.id, f]))
+const severityOf = (id) => findingById.get(id).severity
+const topSeverity = (g) => SEVERITIES.find((s) => g.findingIds.some((id) => severityOf(id) === s))
+const groupWeight = (g) => g.findingIds.reduce((n, id) => n + SEVERITIES.length - SEVERITIES.indexOf(severityOf(id)), 0)
+// 重い束から並べて番号を振る。最も重い指摘の重大度を先に比べるのは、推奨アクションを high から並べるため
+const rankGroups = (list) =>
+  [...list]
+    .sort((a, b) => SEVERITIES.indexOf(topSeverity(a)) - SEVERITIES.indexOf(topSeverity(b)) || groupWeight(b) - groupWeight(a))
+    .map((g, i) => ({ ...g, id: `G${i + 1}` }))
+let groups = []
+// 束にまとめる段が止まったか。止まると手がかりも無くなるため、「手がかりが無い」と分けて伝える
+let groupStopped = false
+if (confirmed.length > 0) {
+  phase('Group')
+  const out = await agent(
+    [
+      '次の指摘を、原因の束にまとめよ。直す計画を束で立てるのと、後の段が同じ型の箇所をリポジトリ全体から探すのに使う。',
+      '',
+      '指摘（JSON）:',
+      JSON.stringify(confirmed.map((f) => ({ id: f.id, severity: f.severity, viewpoint: f.viewpoint, file: f.file, line: f.line, problem: f.problem, fix: f.fix }))),
+      '',
+      '【まとめ方】',
+      '- 同じ原因（同じ作りの誤り・同じ考慮漏れ）の指摘を 1 つの束にする。ファイルや観点が違っても、原因が同じならまとめる（例: page・query の不正値で 500、日付とタイムゾーン、失敗を画面に出さない）',
+      '- どの指摘も、ちょうど 1 つの束に入れる。原因を共有しない指摘は、1 件だけの束にする',
+      '- fix には共通の直し方を、unit には直す単位（Issue・PR の分け方の目安と、一緒に直すファイル）を書く。lockfile（package-lock.json など）と、それを使う側のファイル（package.json など）は、同じ単位にする',
+      '- pattern には、同じ型の箇所を Grep で探す手がかり（正規表現か語）と、当てはまる条件を書く',
+      '- 必要なら Read でコードを確かめてよい。ファイルの修正はしない',
+    ].join('\n'),
+    { label: 'group', phase: 'Group', schema: GROUP_SCHEMA, ...MODELS.group }
+  )
+  const assigned = new Set()
+  for (const g of (out && out.groups) || []) {
+    const ids = uniq((g.findingIds || []).filter((id) => findingById.has(id) && !assigned.has(id)))
+    if (!ids.length) continue
+    ids.forEach((id) => assigned.add(id))
+    groups.push({ name: oneLine(g.name), cause: oneLine(g.cause), fix: oneLine(g.fix), unit: oneLine(g.unit), pattern: str(g.pattern).trim(), findingIds: ids })
+  }
+  // 束に入らなかった指摘は、1 件ずつの束にする。束の段が止まったときも、推奨アクションを組めるようにするため
+  for (const f of confirmed.filter((f) => !assigned.has(f.id))) {
+    groups.push({ name: oneLine(f.problem), cause: '', fix: oneLine(f.fix), unit: f.file, pattern: '', findingIds: [f.id] })
+  }
+  if (!out) {
+    groupStopped = true
+    log('原因の束にまとめる段が止まった。指摘を 1 件ずつの束にし、同じ型の箇所は探さない')
+  }
+  groups = rankGroups(groups)
+  log(`原因の束: ${groups.length} 束`)
+}
+
+// 5. Sweep: 重い束から SWEEP.groups 個まで、同じ型の箇所をリポジトリ全体から探し、見つけた箇所を検証する。
+//    範囲を絞ったときも全体を探す。直した箇所の外に、同じ型の箇所が残りやすいため。
+//    --verify では探さない。渡した候補だけを検証する指定のため
+const searchable = verifyMode ? [] : groups.filter((g) => g.pattern)
+const sweepTargets = searchable.slice(0, SWEEP.groups)
+const sweepStats = { groups: sweepTargets.length, overLimit: searchable.length - sweepTargets.length, found: 0, confirmed: 0, unverified: 0, stopped: 0 }
+const stoppedGroups = new Set()
+// 束ごとの探索の結果の文。探していない・探せなかった束を「見つからなかった」と書かないよう、ここで決める
+for (const g of groups) {
+  g.sweep = verifyMode
+    ? '探していない（--verify は、渡した候補だけを検証するため）'
+    : groupStopped
+      ? '探していない（束にまとめる段が止まったため）'
+      : g.pattern
+        ? '探していない（探す束の上限のため）'
+        : '探していない（探す手がかりが無いため）'
+}
+if (sweepTargets.length > 0) {
+  phase('Sweep')
+  const listed = uniq(confirmed.map((f) => `${f.file}:${str(f.line).trim()}`))
+  // 全ての探索が終わってから、束の重い順に、検証の枠を割り当てる。
+  // 終わった順に配ると、重い束の探索が遅いときに、その箇所が 1 件も検証されないことがあるため
+  const outs = await parallel(
+    sweepTargets.map((g) => () =>
+      agent(
+        [
+          '次の原因の束と同じ型の箇所を、リポジトリ全体から探し、不具合の候補として返せ。範囲を絞った監査でも、範囲の外を含めて全体を探す。',
+          '',
+          '束（JSON）:',
+          JSON.stringify({ name: g.name, cause: g.cause, fix: g.fix, pattern: g.pattern }),
+          '',
+          'もう挙がっている箇所（JSON。行が少しずれていても、同じ不具合なら返さない。近くの別の呼び出し・別の不具合は返す）:',
+          JSON.stringify(listed),
+          '',
+          '【観点】',
+          viewpoints,
+          '',
+          '【探し方】',
+          '- pattern を手がかりに Grep で探し、見つけた箇所を Read して、同じ原因で同じことが起きるかを確かめる',
+          '- git の追跡下のコードだけを対象にする。tmp/ や依存のフォルダは見ない',
+          '- file は、リポジトリのルートからの相対パス（区切りは /）で書く',
+          '- 同じ原因で起きるものだけを返す。見た目が似ているだけで、条件が届かないものは返さない',
+          `- 重大度の高いものから、最大 ${SWEEP_RETURN} 件まで返す`,
+          '- line・viewpoint・severity・problem・condition・effect・evidence・basis・source を具体的に書く。caseId は空文字にする',
+          '- ファイルの修正はしない。コードやテストは実行しない',
+        ].join('\n'),
+        { label: `sweep:${g.id}`, phase: 'Sweep', schema: SWEEP_SCHEMA, ...MODELS.sweep }
+      )
+    )
+  )
+  // 取り分けた枠を使う。取り分けが SWEEP_RESERVE より少ないときは、候補の検証で使わなかった枠も使える
+  let sweepRoom = sweepReserve + Math.max(0, verifyBudget - verdictsAll.length - failedCandidates.length)
+  const known = [...verdictsAll, ...unverifiedList, ...failedCandidates]
+  const plans = outs.map((out) => {
+    if (!out) return null
+    const all = out.candidates || []
+    const found = []
+    // もう挙がっている箇所として除いた結果。検証していない候補と同じかは、検証の後で数える
+    const seen = []
+    for (const c of bySeverity(all.filter(isCandidate).map((c) => normalizeCandidate({ ...c, file: relPath(c.file) })))) {
+      if (inSpots(known, c)) seen.push(c)
+      else {
+        known.push(c)
+        found.push(c)
+      }
+    }
+    const take = Math.min(SWEEP.perGroup, sweepRoom, found.length)
+    sweepRoom -= take
+    return { found, seen, full: all.length >= SWEEP_RETURN, toVerify: found.slice(0, take), rest: found.slice(take) }
+  })
+  const checked = await parallel(plans.map((p) => async () => (p ? verifyAll(p.toVerify) : null)))
+  // 結果は束の順に足す。終わった順で指摘の id が変わらないようにするため
+  plans.forEach((p, i) => {
+    const g = sweepTargets[i]
+    if (!p) {
+      stoppedGroups.add(g)
+      g.sweep = '探せなかった（探索の段が止まった）'
+      return
+    }
+    const r = checked[i] || { done: [], failed: p.toVerify }
+    verdictsAll.push(...r.done)
+    failedCandidates.push(...r.failed)
+    unverifiedList.push(...p.rest)
+    const hits = r.done.filter((v) => v.isReal).map((v) => {
+      const f = { id: `F${confirmed.length + 1}`, ...v, sweep: true }
+      confirmed.push(f)
+      findingById.set(f.id, f)
+      return f.id
+    })
+    g.findingIds.push(...hits)
+    sweepStats.found += p.found.length
+    sweepStats.confirmed += hits.length
+    sweepStats.unverified += p.rest.length
+    const dropCount = r.done.length - hits.length
+    // 前の束が見つけて検証できなかった箇所も数える。「新しい箇所は見つからなかった」だけだと、残っていないと読めるため
+    const pending = uniq(
+      p.seen
+        .filter((c) => !inSpots(p.found, c) && (inSpots(unverifiedList, c) || inSpots(failedCandidates, c)))
+        .map((c) => `${c.file}:${c.line}`)
+    ).length
+    g.sweep = p.found.length
+      ? `全体を探し、${p.found.length} 件の箇所を見つけた（確定 ${hits.length} 件${hits.length ? `：${hits.join('、')}` : ''}${dropCount ? `・検証で落とした ${dropCount} 件` : ''}${p.rest.length ? `・検証していない ${p.rest.length} 件` : ''}${r.failed.length ? `・検証が止まった ${r.failed.length} 件` : ''}）`
+      : '全体を探し、新しい箇所は見つからなかった'
+    if (pending) g.sweep += `。ほかに、検証していない候補と同じ箇所が ${pending} 件あった`
+    if (p.full) g.sweep += `。1 回で返すのは ${SWEEP_RETURN} 件までのため、ほかにも残っている可能性がある`
+  })
+  sweepStats.stopped = stoppedGroups.size
+  log(`同じ型の探索: ${sweepStats.groups} 束 / 見つけた箇所 ${sweepStats.found} 件 / 確定 ${sweepStats.confirmed} 件${sweepStats.stopped ? ` / 止まった束 ${sweepStats.stopped}` : ''}`)
+}
+// 同じ型の探索で指摘が足されると束の重さが変わるため、並べ直して番号を振る
+const stoppedNames = [...stoppedGroups].map((g) => g.name)
+groups = rankGroups(groups)
+for (const g of groups) for (const id of g.findingIds) findingById.get(id).groupId = g.id
+
 const needsCheck = confirmed.filter((v) => v.needsCheck).length
 const notInspected = notInspectedFiles.length
 const unverified = unverifiedList.length
@@ -778,7 +1025,7 @@ if (notInspected > 0) {
   log(`検査できなかったファイル: ${notInspected} 件（エージェントの失敗・スキップ・結果の欠け）: ${notInspectedFiles.join(', ')}`)
 }
 if (unverified > 0) {
-  log(`検証の枠を超えたため、${unverified} 件の候補を検証していない（_unverified.json に残す）`)
+  log(`検証の枠などを超えたため、${unverified} 件の候補を検証していない（_unverified.json に残す）`)
 }
 if (skipped > 0) log(`形が合わない・読み出せなかった候補: ${skipped} 件（検証していない）`)
 if (failedCount > 0) {
@@ -786,13 +1033,13 @@ if (failedCount > 0) {
 }
 log(`候補 ${candidateCount} 件 / 確定 ${confirmed.length} 件（要確認 ${needsCheck}）/ 検証で落とした ${dropped} 件`)
 
-// 4. Report: 確定指摘を重大度別に分け、直す順の推奨アクションを添えた Markdown に整形し、tmp/<branch>/code-audit_<timestamp>.md へ書く。
+// 6. Report: 確定指摘を重大度別に分け、直す順の推奨アクションを添えた Markdown に整形し、tmp/<branch>/code-audit_<timestamp>.md へ書く。
 //    構成と書き方の正典は aidd の references/report-format.md（docs-sync・pr-review・harness-audit と共通）。
 //    workflow からはファイルを読めないため、下のレポート本文の要件に写して持つ。正典を変えたら、ここもそろえて直す。
 //    workflow スクリプト内では時刻取得が禁止（Date.now/new Date は throw）のため、
 //    ブランチ名とタイムスタンプの算出・パス組み立てはエージェントに Bash で行わせる。
 //    ブランチ名の / を - に置換する規約は aidd の README.md の「ブランチ名の / は - に置き換える」。
-//    書き出し先を決め、検証しなかった候補の JSON、レポートの順に書く。レポートの注記に、JSON を書けたかを反映するため。
+//    書き出し先を決め、検証しなかった候補の JSON と原因の束、レポートの順に書く。レポートの注記に、2 つを書けたかを反映するため。
 //    検出のみ。問題の自動修正はしない。
 phase('Report')
 const paths = await agent(
@@ -802,7 +1049,7 @@ const paths = await agent(
     '- Bash でタイムスタンプを取得する（時分秒）: date +%Y%m%d_%H%M%S',
     '- base は tmp/<branch>/code-audit_<timestamp> とする。ブランチ名に / が含まれる場合は - に置換する。',
     '- mkdir -p tmp/<branch> でディレクトリを作成する。',
-    '- <base>.md か <base>_unverified.json が既にあれば、上書きしないよう、base の末尾に _2 を付ける。',
+    '- <base>.md・<base>_groups.md・<base>_unverified.json のどれかが既にあれば、上書きしないよう、base の末尾に _2 を付ける。',
     '- base（拡張子なし）を返す。',
   ].join('\n'),
   { label: 'report-path', phase: 'Report', schema: PATHS_SCHEMA, ...MODELS.report }
@@ -822,13 +1069,18 @@ const kept = leftovers.slice(0, pieces * UNVERIFIED_PER_AGENT)
 const unsaved = leftovers.length - kept.length
 const unverifiedPath = base && pieces > 0 ? `${base}_unverified.json` : null
 const partsDir = unverifiedPath && pieces > 1 ? base.replace(/([^/]+)$/, 'work/code-audit/$1') : null
+// 同じ型の探索で、探せた束の数。止まった束は数えない
+const sweptCount = sweepStats.groups - sweepStats.stopped
+// 範囲を絞ったときも、同じ型の探索は範囲の外を見る。全く見ていないと読めないようにする。
+// 一覧の context にも入れる。--verify のレポートに、範囲の外の指摘と「検査していない」だけが並ばないようにするため
+const unseenNote = scopeNote.unseen && sweptCount ? `${scopeNote.unseen}。同じ型の箇所は、範囲の外も探した` : scopeNote.unseen
 async function writeUnverified() {
   const items = kept.map((c) => JSON.stringify(normalizeCandidate(c)))
   // 1 行目に件数を置く。/aidd:code-audit --verify が、全体を読まずに見込みを出せるようにするため
   const counts = { total: kept.length, ...Object.fromEntries(SEVERITIES.map((s) => [s, kept.filter((c) => c.severity === s).length])) }
   const context = {
     range: scopeNote.range,
-    unseen: scopeNote.unseen,
+    unseen: unseenNote,
     summary: verifyMode ? str(verifyInput.context.summary) : str(map.summary),
   }
   for (let i = 0; i < pieces; i++) {
@@ -860,14 +1112,66 @@ async function writeUnverified() {
 }
 // 失敗したら、体数に余りがあれば、最初の断片から 1 回だけ書き直す。agent() が例外を投げても、レポートは書けるようにする
 const tryWrite = () => writeUnverified().catch(() => false)
-const unverifiedWritten = unverifiedPath ? (await tryWrite()) || (pieces * 2 <= agentsLeft && (await tryWrite())) : false
+
+// 原因の束の一覧。探索の結果の文を変えずに載せるため、本文はここで組み立てて、そのまま書かせる
+const groupsPath = base && groups.length ? `${base}_groups.md` : null
+function groupsBody() {
+  return [
+    '# code-audit 原因の束',
+    '',
+    `${base}.md の確定指摘を、原因ごとにまとめたものです。直す計画（Issue・PR の分け方）を立てるときに使います。同じ型の探索で見つからなくても、無いとは限りません。`,
+    ...groups.flatMap((g) => [
+      '',
+      `## ${g.id} ${g.name}（${g.findingIds.length} 件・最も重い ${topSeverity(g)}）`,
+      '',
+      ...(g.cause ? [`- 原因：${g.cause}`] : []),
+      '- 代表の指摘：',
+      ...bySeverity(g.findingIds.map((id) => findingById.get(id)))
+        .slice(0, 3)
+        .map((f) => `  - ${f.id}（\`${f.file}:${f.line}\`）${oneLine(f.problem)}`),
+      `- 共通の直し方：${g.fix}`,
+      `- 直す単位：${g.unit}`,
+      `- 同じ型の探索：${g.sweep}`,
+      `- 含む指摘：${g.findingIds.join('、')}`,
+    ]),
+    '',
+  ].join('\n')
+}
+async function writeGroups() {
+  if (!groupsPath) return false
+  const written = await agent(
+    [
+      `下の本文を ${groupsPath} へ Write で書け。本文は 1 文字も変えず、前後にほかの文字を足さない。書けたら、書き込んだパスを path として返す。`,
+      `- 書いた後、Grep でそのファイルの「^## G」の行を数え、${groups.length} 件でなければ path を空文字で返す。`,
+      '- 指定した以外のファイルは、書き換えない。',
+      '',
+      '--- 本文 ---',
+      groupsBody(),
+    ].join('\n'),
+    { label: 'report-groups', phase: 'Report', schema: WRITTEN_SCHEMA, ...MODELS.report }
+  )
+  return !!(written && written.path)
+}
+const [unverifiedWritten, groupsWritten] = await parallel([
+  async () => (unverifiedPath ? (await tryWrite()) || (pieces * 2 <= agentsLeft && (await tryWrite())) : false),
+  writeGroups,
+])
+if (groupsPath && !groupsWritten) log('原因の束の一覧を書けなかった')
 if (leftovers.length > 0 && !unverifiedWritten) log('検証しなかった候補の JSON を書けなかった。候補の中身は残っていない')
 if (unsaved > 0) log(`エージェント数の上限のため、${unsaved} 件の候補は JSON に残せない`)
 
 // 注記の「検証できていない項目」と「次に実行するとき」は、決まった文のため、ここで組み立ててそのまま書かせる
 const code = (s) => `\`${s}\``
 const unchecked = [
-  ...(unverified ? [`- 検証していない候補：${unverified} 件（検証の枠を超えたため）`] : []),
+  ...(unverified
+    ? [
+        sweepStats.unverified
+          ? `- 検証していない候補：${unverified} 件（検証の枠か、同じ型の探索の束ごとの上限 ${SWEEP.perGroup} 件を超えたため。うち同じ型の探索で見つけたもの ${sweepStats.unverified} 件）`
+          : `- 検証していない候補：${unverified} 件（検証の枠を超えたため）`,
+      ]
+    : []),
+  ...(groupStopped ? [`- 原因の束にまとめる段が止まった（指摘は 1 件ずつの束にした${verifyMode ? '' : '。同じ型の箇所は探していない'}）`] : []),
+  ...(stoppedNames.length ? [`- 同じ型の探索が止まり、探せなかった束：${stoppedNames.join('、')}`] : []),
   ...(notInspected ? [`- 検査できなかったファイル：${notInspectedFiles.map(code).join('、')}`] : []),
   ...(failedCount ? [`- 検証の段が止まり、検証できなかった候補：${failedCount} 件（${failedFiles.map(code).join('、')}）`] : []),
   ...(skipped ? [`- JSON の形が合わないか読み出せず、検証しなかった候補：${skipped} 件`] : []),
@@ -898,6 +1202,20 @@ const gapNotes = unchecked.length
 const intro = verifyMode
   ? `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、前回検証しなかった ${candidateCount} 件の候補に問題が無いかチェックし結果をレポートしたものです。`
   : `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、${codeFiles.length} 件のコードに問題が無いかチェックし結果をレポートしたものです。`
+// 原因の束と同じ型の探索の結果を、注記に 1 行で書く。止まった束は、探した束に数えない
+const overText = sweepStats.overLimit ? `。ほかの ${sweepStats.overLimit} 束は、上限の ${SWEEP.groups} 束を超えたため探していない` : ''
+const sweepLine = verifyMode
+  ? '同じ型の探索は、--verify では行わない'
+  : groupStopped
+    ? '同じ型の探索は、束にまとめる段が止まったため行っていない'
+    : !sweepStats.groups
+    ? '同じ型の探索は、探す手がかりのある束が無いため行っていない'
+    : sweptCount
+      ? `同じ型の探索：${sweptCount} 束をリポジトリ全体から探し、見つけた ${sweepStats.found} 件のうち ${sweepStats.confirmed} 件を確定した${overText}`
+      : `同じ型の探索は、全ての束で止まったため、結果が無い${overText}`
+const groupsLine = groups.length
+  ? `原因の束：${groups.length} 束（${groupsWritten ? code(groupsPath) : '一覧のファイルは書けなかった'}）。${sweepLine}`
+  : ''
 // レポートの材料のうち、--verify と通常の監査で違うもの
 const sourceLines = verifyMode
   ? [
@@ -923,15 +1241,22 @@ const report = base
         '',
         ...sourceLines,
         `- 範囲: ${scopeNote.range}`,
-        `- 範囲の外で見ていないもの: ${scopeNote.unseen || 'なし'}`,
+        `- 範囲の外で見ていないもの: ${unseenNote || 'なし'}`,
         `- モデルと effort（段ごとに固定）: ${MODELS_NOTE}`,
         `- 候補数: ${candidateCount}`,
         `- 検証で落とした候補数: ${dropped}`,
         `- 確定指摘数: ${confirmed.length}（うち要確認 ${needsCheck}）`,
         '',
-        `確定指摘（JSON）。viewpoint は ${VIEWPOINT_LEGEND}。basis は spec=仕様、general=一般的な考慮。needsCheck=true は「要確認」:`,
+        `確定指摘（JSON）。viewpoint は ${VIEWPOINT_LEGEND}。basis は spec=仕様、general=一般的な考慮。needsCheck=true は「要確認」。groupId は原因の束。sweep=true は同じ型の探索で見つけたもの:`,
         JSON.stringify(confirmed),
         '',
+        ...(groups.length
+          ? [
+              '原因の束（JSON。重い順）:',
+              JSON.stringify(groups.map((g) => ({ id: g.id, name: g.name, count: g.findingIds.length, topSeverity: topSeverity(g), fix: g.fix, unit: g.unit, findingIds: g.findingIds }))),
+              '',
+            ]
+          : []),
         '【レポート本文の要件】',
         '- 先頭に「# code-audit 実行結果」の H1 を置く。',
         `- その直下に、次の冒頭の文をそのまま書く: 「${intro}」`,
@@ -947,15 +1272,18 @@ const report = base
         '  - 「見ていないもの：…」（上の「範囲の外で見ていないもの」が「なし」なら、この行は書かない。見つからないだけで、無いとは限らないと添える）',
         ...(verifyMode ? [] : ['  - 「文書：…」（上の「意図した振る舞いとして読んだ文書」をそのまま書き、文書は検査していないと添える）']),
         '  - 「モデルと effort：…」（上の「モデルと effort」をそのまま書く。段ごとに固定していることも添える）',
+        ...(groupsLine ? [`  - 次の行をそのまま書く: 「${groupsLine}」`] : []),
         ...(gapNotes.length
           ? ['  - 次の行を、文と順番を変えずに、引用の中へそのまま書く（空の行は「>」だけの行にする）:', ...gapNotes.map((l) => `    ${l}`)]
           : []),
         '  - 「扱わないもの：脆弱性は claude-security、設計思想・規約への適合は harness-audit、リンク切れ・書式は Lint の担当。ブラウザごとの差（Safari 固有の表示など）は、Chrome を前提にするため対象外。コードやテストは実行していない」',
         '- 注記の後に、次の見出しをこの順で置く: 「## high」「## medium」「## low」「## 推奨アクション」。severity ごとに指摘を分ける。',
         '- 各指摘の先頭に id（F1 など）を書く。スキルが後からブラウザでの確認の結果を書き足す目印になるため、id は変えない。',
-        '- 各指摘は「問題（problem）/ 起きる条件（condition。入力と状態）/ 根拠（file:line と、たどった経路 path。basis の日本語名と source）/ 直し方（fix）」を含め、観点の分類を日本語名で添える。needsCheck=true の指摘は、先頭に「要確認」と書き、動的な呼び出しで使われうるため参照を人が確かめると添える。',
+        '- 各指摘は「問題（problem）/ 起きる条件（condition。入力と状態）/ 根拠（file:line と、たどった経路 path。basis の日本語名と source）/ 直し方（fix）」を含め、観点の分類を日本語名と、原因の束の id（groupId）を添える。needsCheck=true の指摘は、先頭に「要確認」と書き、動的な呼び出しで使われうるため参照を人が確かめると添える。sweep=true の指摘には「同じ型の探索で見つけた」と添える。',
         '- 指摘が無い見出しには「なし」と 1 行書く。確定指摘が 0 件なら、4 つの見出しとも「なし」にする。',
-        '- 推奨アクションは、直す順に番号を付けて 1 行ずつ書く。最大 5 件。high の指摘から先に並べ、対象ファイルと、何を直すかを書く。同じ原因の指摘は 1 項目にまとめる。要確認の指摘は「参照を確かめてから消す」と書く。',
+        groups.length
+          ? '- 推奨アクションは、原因の束で組む。上の原因の束の順（重い順）に、番号を付けて 1 行ずつ書く。最大 5 件。1 行には、束の id と名前・件数・主な対象ファイル・共通の直し方（fix）を書く。要確認の指摘だけの束は「参照を確かめてから消す」と書く。'
+          : '- 推奨アクションには「なし」と 1 行書く。',
         '- 要約・総合評価・判定は書かない。',
         '- markdown 規約（見出し前後の空行・コードブロックの言語指定など）に従う。',
         '',
@@ -972,6 +1300,10 @@ if (!report || !report.path) log('レポートを書けなかった（エージ�
 return {
   file: report && report.path ? report.path : null,
   unverifiedFile: unverifiedWritten ? unverifiedPath : null,
+  groupsFile: groupsWritten ? groupsPath : null,
+  groups: groups.length,
+  groupStopped,
+  sweep: sweepStats,
   mode: verifyMode ? 'verify' : 'audit',
   models: MODELS_NOTE,
   scope: scope ? scope.kind : null,
