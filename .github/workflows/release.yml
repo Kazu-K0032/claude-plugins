@@ -6,7 +6,8 @@ name: リリース
 on:
   issues:
     # Issue フォームのラベルは、Issue を作った後に付く。opened のときの Issue には release ラベルが無いことがあり、
-    # opened だけでは動かないため、ラベルが付いたとき（labeled）も受ける。同じ Issue で 2 回動かない仕組みは、once のジョブ
+    # opened だけでは動かないため、ラベルが付いたとき（labeled）も受ける。
+    # 同じ Issue で PR を 2 回作らない仕組みは、once のジョブと、create_release_pr の recheck の step
     types: [opened, labeled]
   pull_request:
     types: [closed]
@@ -61,8 +62,9 @@ jobs:
             esac
           done
 
-      # opened と labeled の両方で動いたり、ラベルを付け直したりしても、同じ Issue で 2 回動かさない。
+      # ラベルを付け直しても、同じ Issue で 2 回動かさない。
       # 検査より前に確かめ、作り済みなら、検査も失敗の報告も動かさない。
+      # opened と labeled の実行がほぼ同時に始まると両方がここを通るため、create_release_pr でも確かめ直す。
       # 作り済みの印は、この workflow が PR を作った後に書くコメント。失敗したときは書かないため、直した後に再び動かせる。
       # 利用者のコメントで止められないよう、github-actions が書いたものだけを見る
       - name: この Issue でリリースの PR を作り済みかを確かめる
@@ -105,6 +107,23 @@ jobs:
       pull-requests: write
       issues: write
     steps:
+      # このジョブは concurrency で 1 つずつ動くため、順番が来た時点なら、先の実行が書いたコメントが見える。
+      # 作り済みなら、後の step を飛ばして成功で終わる。飛ばさないと、release ブランチがあるために失敗し、
+      # PR はできているのに「作れませんでした」と Issue にコメントされる
+      - name: 順番を待つ間に、リリースの PR が作られていないかを確かめる
+        id: recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          count=$(gh issue view "${ISSUE_NUMBER}" --json comments \
+            --jq '[.comments[] | select(.author.login == "github-actions" and (.body | startswith("リリースの PR を作りました")))] | length')
+          if [ "${count}" != "0" ]; then
+            echo "created=true" >> "$GITHUB_OUTPUT"
+            echo "別の実行がリリースの PR を作ったため、何もしない" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: develop
@@ -120,6 +139,7 @@ jobs:
         run: echo "version=v$(jq -r .version plugins/aidd/.claude-plugin/plugin.json)" >> "$GITHUB_OUTPUT"
 
       - name: リリースできるかを確かめる
+        if: steps.recheck.outputs.created != 'true'
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
@@ -137,11 +157,13 @@ jobs:
           fi
 
       - name: release ブランチを作る
+        if: steps.recheck.outputs.created != 'true'
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: git push origin "HEAD:refs/heads/release/${VERSION}"
 
       - name: main への PR を作る
+        if: steps.recheck.outputs.created != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.meta.outputs.version }}

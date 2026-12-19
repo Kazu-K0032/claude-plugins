@@ -2,15 +2,11 @@ name: PR のタイトルからラベルを付け直す
 
 # PR のタイトルの【分類】（【Bug】など）から、分類のラベルを付け直す。前の書式の [分類]（[Bug] など）も同じ分類として扱う。前の版の Issue フォームで作ったタイトルが残るため。タイトルを唯一の正にし、人が気をつけなくてもラベルがそろうようにするため
 # リリースノートを PR のラベルで見出しに分けるとき、付け忘れや食い違いがあると、違う見出しに入るのを防ぐ
-# pull_request_target で動かすのは、fork からの PR でもラベルを付けるため。pull_request では、fork の PR のトークンが読み取り専用になる
-# pull_request_target は書き込みの権限で動くため、PR のコードは checkout せず、タイトルは run に埋め込まず env で渡す
+# pull_request で動かすのは、リポジトリの設定を変えずに動かすため。pull_request_target は、公開リポジトリでは GitHub が既定で止める
 # edited は本文やマージ先だけの変更でも動く。結果はタイトルだけで決まるため、何度動いても同じになる
-# pull_request_target は、PR のマージ先に関係なく、既定のブランチにある版で動く。このファイルの変更は、既定のブランチに入ってから効く
-# 公開リポジトリでは、2026-12-02 から GitHub が pull_request_target を既定で止める。Actions のイベントポリシーで許可しないと、このワークフローは動かない
 # Ref: https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
 on:
-  # zizmor の dangerous-triggers は、上のとおり PR のコードを動かさない作りにしたうえで、意図して使うため、この行だけ無視する
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, edited, reopened]
 
 permissions: {}
@@ -23,6 +19,8 @@ concurrency:
 jobs:
   label:
     name: ラベルを付け直す
+    # fork の PR はトークンが読み取り専用で書き込めないため、飛ばす。その PR のラベルは、人が手で付ける
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

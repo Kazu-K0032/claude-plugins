@@ -51,6 +51,7 @@ const MODELS_NOTE = Object.entries(
 // --- 小さいファイルの束ね方 ---
 // エージェントは 1 体ごとに共通の前提（指示・CLAUDE.md など）を読むため、体数がそのまま費用になる。
 // 小さいファイルは束ねて 1 体で検査し、大きいファイルと大きさが分からないファイルは 1 件で 1 体にする。
+// code-audit-run.js の BATCH と同じ値。workflow は自己完結で import できないため写して持つ。片方を変えたら、もう片方もそろえる。
 const BATCH = { smallBytes: 8000, maxBytes: 32000, maxFiles: 8 }
 
 // --- 横断の突合の分け方 ---

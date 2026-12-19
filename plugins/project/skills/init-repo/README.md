@@ -20,7 +20,7 @@
 /project:init-repo
 ```
 
-衝突状況と前の版の残り物の確認 → 計画の提示（想定する環境・入れる `docs/` のフォルダ・テスト戦略・パッケージマネージャーと、Lint と整形のツールを自分で入れるか Claude が入れるかも聞く） → 承認 → コピー（選んだ答えに合わせて、入れないフォルダの参照を外し、テストの層の表を差し替える） → エディタ設定・Lint と整形のツール・スペルチェックの除外語の調整（Claude が入れると選んだら、ツールを入れて動くかを確かめる） → 続けて使う技術スタック別の Skill の確認、の順に進む。引数で範囲と既存ファイルの扱いを指定できる。
+衝突状況と前の版の残り物の確認 → 計画の提示（想定する環境・入れる `docs/` のフォルダ・テスト戦略・ドラフトの PR で検査を動かすかと、Lint と整形のツールを自分で入れるか Claude が入れるかも聞く。パッケージマネージャーは、手がかりから判定できないときだけ聞く） → 承認 → コピー（選んだ答えに合わせて、入れないフォルダの参照を外し、テストの層の表を差し替え、`pr-checks.yml` の `types` と `if` を書き換える） → エディタ設定・Lint と整形のツール・スペルチェックの除外語の調整（Claude が入れると選んだら、ツールを入れて動くかを確かめる） → 続けて使う技術スタック別の Skill の確認、の順に進む。引数で範囲と既存ファイルの扱いを指定できる。
 
 | 引数の例 | 動き |
 | --- | --- |
@@ -59,8 +59,8 @@ bash <plugin>/scripts/install.sh --skill init-repo --apply  # 未存在のファ
 | `files/.github/PULL_REQUEST_TEMPLATE.md` | PR テンプレート（AI 有無で分けたチェックリスト）。概要の上限（300 文字）をコメントで示す | ローカル確認 URL・チェック項目 |
 | `files/.github/dependabot.yml` | GitHub Actions の依存更新（月次・1 PR にまとめる・公開から 7 日たった版だけ） | そのまま使える |
 | `files/.github/labels.yml` | ラベル定義（`sync-labels.yml` が GitHub へ同期） | ラベルの追加・削除 |
-| `files/.github/workflows/label-pr-by-title.yml` | PR のタイトルの `【Bug】` などの分類（前の書式の `[Bug]` も）から、分類のラベルを付け直す（fork の PR でも動くよう `pull_request_target` で動かし、PR のコードは checkout しない。分類で始まらないタイトルでは何もせず、無いラベルは作らない） | 分類やラベルの名前を変えたら、`case` と `managed` を合わせる |
-| `files/.github/workflows/pr-checks.yml` | PR 差分のシークレットスキャン（gitleaks）、リポジトリ全体のスペルチェック（cspell）、ワークフローの検査（zizmor と `check-workflows.sh`。`github-actions.md` の【必須】を確かめる） | `branches`（既定は `main`）を保護ブランチに合わせる |
+| `files/.github/workflows/label-pr-by-title.yml` | PR のタイトルの `【Bug】` などの分類（前の書式の `[Bug]` も）から、分類のラベルを付け直す（`pull_request` で動かし、fork の PR は飛ばす。分類で始まらないタイトルでは何もせず、無いラベルは作らない） | 分類やラベルの名前を変えたら、`case` と `managed` を合わせる |
+| `files/.github/workflows/pr-checks.yml` | PR 差分のシークレットスキャン（gitleaks）、リポジトリ全体のスペルチェック（cspell）、ワークフローの検査（zizmor と `check-workflows.sh`。`github-actions.md` の【必須】を確かめる）。導入時に、ドラフトの PR で検査を動かすかを聞き、動かさないなら `types` と各ジョブの `if` を書き換える（[setup-questions.md](setup-questions.md)） | `branches`（既定は `main`）を保護ブランチに合わせる。既存の `pr-checks.yml` は書き換えないため、ドラフトでの動かし方を変えるときは、`setup-questions.md` の書き換えを手で当てる |
 | `files/.github/scripts/check-workflows.sh` | ワークフローのトップレベルの `permissions: {}` と、全ジョブの `timeout-minutes` を確かめる（zizmor が見ない【必須】。`pr-checks.yml` が呼ぶ） | そのまま使える |
 | `files/.github/workflows/sync-labels.yml` | `labels.yml` を GitHub のラベルへ同期（`labels.yml` に無いラベルは消さない） | 消したいときは、`labels.yml` をそろえてから `skip-delete` を `false` にする |
 | `files/.vscode/extensions.json` | VS Code の推奨拡張機能（markdownlint・スペルチェック・GitHub Actions・YAML） | 技術スタックに合わせて追加する（Skill が提案する） |
@@ -99,7 +99,7 @@ bash <plugin>/scripts/install.sh --skill init-repo --apply  # 未存在のファ
 - スペルチェックの除外語は `cspell.json` に置く。`.vscode/settings.json` の `cSpell.words` は VS Code の拡張機能しか読まず、CI の cspell には効かない
 - `pr-checks.yml` のスペルチェックは、`npx` で版を固定した cspell を取得して動かす。版は `files/.github/workflows/pr-checks.yml` と、Skill の候補の洗い出しのコマンド（[tooling.md](tooling.md) の「スペルチェックの除外語」）の 2 か所に書いてある。版を上げるときは両方をそろえる
 - `pr-checks.yml` のワークフローの検査は、`pipx` で版を固定した zizmor を取得して動かす。版は `files/.github/workflows/pr-checks.yml` に書いてあり、Dependabot は上げない。zizmor は、リポジトリ直下の `.github/dependabot.yml` も検査する。`check-workflows.sh` は、ランナーに入っている `yq` と `jq` を使う
-- `label-pr-by-title.yml` は `pull_request_target` で動き、既定のブランチにある版を使う。そのため、既定のブランチに入るまでは動かない。公開リポジトリでは、GitHub が 2026-12-02 から `pull_request_target` を既定で止めるため、Actions のイベントポリシーで許可が要る（[after-install.md](after-install.md) の残作業）
+- `label-pr-by-title.yml` は `pull_request` で動く。fork の PR はトークンが読み取り専用のため飛ばし、コンフリクトのある PR では GitHub がワークフローを動かさない。`pull_request_target` は使わない。公開リポジトリでは GitHub が既定で止め、利用先ごとに設定の変更が要るため
 - 振り返りの Issue フォーム（`aidd_retro.yml`）の点検には、`aidd` と `claude-security` のプラグインが要る。`init-repo` はどちらも入れないため、使う人が入れる
 - `commitlint.config.mjs` は設定だけ。ESM の形式（`.mjs`）のため、`package.json` の `type` に関係なく読み込める。実行には `@commitlint/cli` と `@commitlint/config-conventional` の導入と、`lefthook install` による Git のフックの配線（`lefthook.yml` の `commit-msg` が呼ぶ）が要る。Node のプロジェクトが前提だが、コミット規約の検証は土台の考え方のため配る（[P6](../../../../docs/policies/p06-common-template.md) の例外）
 

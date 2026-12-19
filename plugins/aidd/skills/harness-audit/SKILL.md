@@ -21,7 +21,10 @@ argument-hint: "[範囲（任意。省略時は全体・差分・パスから質
 | `${CLAUDE_PLUGIN_ROOT}/references/audit-scope.md` | 手順 2・3 で、範囲と対象を決めるとき・差分が使えないとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/base-branch.md` | 手順 3 で、差分のマージ先を決めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/viewpoints.md` | 監査で何を見るか（観点・物差し・範囲を絞ったときに見るもの・扱わないもの）を確かめる・説明するとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/estimate.md` | 手順 4 で見込みを数えるとき |
 | `${CLAUDE_PLUGIN_ROOT}/workflows/harness-audit-run.js` | 手順 4・5 で見込みを出すとき。監査の本体。段ごとのモデルと effort は `MODELS`、束ね方は `BATCH`、横断の突合の分け方は `DETECT_GROUP`、体数の上限は `planned` の式と `AGENT_PLAN_LIMIT` が正典 |
+| `${CLAUDE_PLUGIN_ROOT}/references/audit-usage.md` | 手順 4〜7 で利用上限を扱うとき |
+| `${CLAUDE_PLUGIN_ROOT}/scripts/rate-limit-watch.js` | 手順 4・6 の監視のスクリプト |
 | `${CLAUDE_PLUGIN_ROOT}/references/harness-principles.md` | 手順 6 で Workflow を呼ぶとき。監査の物差しになる、設計思想の要約。本文を Workflow に渡す |
 | `${CLAUDE_PLUGIN_ROOT}/skills/harness-audit/run-args.md` | 手順 6 で、Workflow に渡す `args` を作るとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/workflow-unavailable.md` | 手順 1・6 で Workflow が使えないとき |
@@ -54,17 +57,7 @@ Workflow が `tmp/<ブランチ名>/harness-audit_<yyyymmdd_hhmmss>.md` にレ�
 
 ### 4. 見込みを出す
 
-先に、トークンを多く使うことを伝える。多数のエージェントを動かすため、通常の会話より多く使い、プランの利用上限に数えられる。続けて、手順 3 の一覧から、件数・総量・エージェント数を数える。トークン数は事前に分からないため。
-
-- 範囲：全体・差分（比べた先）・パスのどれか。差分とパスは、全体の件数も添える
-- 件数：全部と、markdown（`.md`）だけの 2 通り
-- 総量：行数と KB
-- 束の数：`BATCH` の決め方で数える（小さいファイルを束ね、大きいファイルは 1 件で 1 束）
-- 横断の群の数：件数が `DETECT_GROUP` の上限以下なら 1。超えたら、ディレクトリで分けた群の数の目安
-- エージェント数：`planned` の式で数える。見込みの数え方の正典は `harness-audit-run.js` のため、段ごとの内訳はここに書き写さない
-- モデルと effort：`MODELS` を読み、どの段をどのモデル・effort で動かすかを書く。段ごとに固定していて、このセッションの設定では変わらないことも添える
-
-1 体ごとに共通の前提を読むため、体数が費用の目安になることを添える。
+`estimate.md` で、手順 3 の一覧から見込みを数えて示し、`audit-usage.md` の「見込みに添えること」で利用上限の案内を添える。一度の実行で 5 時間枠を使い切ることがあるため。
 
 ### 5. 続けるかを聞く
 
@@ -79,6 +72,7 @@ Workflow が `tmp/<ブランチ名>/harness-audit_<yyyymmdd_hhmmss>.md` にレ�
 
 - 「範囲を選び直す」には、範囲を分けて実行すると、範囲をまたぐ矛盾・重複は見つからないことを説明に添える
 - `planned` の式で数えた体数が `AGENT_PLAN_LIMIT` を超えそうなら、「全部」は出さない。Workflow のエージェント数の上限に当たるため、Workflow 側でも止まる
+- 5 時間枠がしきい値以上なら、`audit-usage.md` の「始める前にしきい値以上のとき」に替える
 
 ### 6. Workflow を呼ぶ
 
@@ -88,6 +82,7 @@ Workflow が `tmp/<ブランチ名>/harness-audit_<yyyymmdd_hhmmss>.md` にレ�
 
 - 名前で呼べなければ、`scriptPath` に `${CLAUDE_PLUGIN_ROOT}/workflows/harness-audit-run.js` を渡して呼ぶ
 - どちらでも呼べなければ、`workflow-unavailable.md` に従う
+- 呼んだら、`audit-usage.md` の「監視」に従う。止めたら手順 7 へ進む
 
 ### 7. 報告する
 
@@ -101,6 +96,7 @@ Workflow の戻り値から、次を伝えて終わる。戻り値に `stopped` 
 - 当てはまる規約が無かったファイルの数と、検証していない候補の数（0 でなければ）
 - 途中で止まった段（`failed`・`notInspected`・`detectFailed`・`uncheckedMissing`）が 0 でなければ、`errors.md` の「途中で止まった段があったとき」に従う
 - `file` が `null` なら、レポートを書けなかったことを伝え、上の件数を戻り値から伝える
+- 監視の結果（`audit-usage.md` の「報告に書くこと」）
 
 ## 禁止事項
 
@@ -114,4 +110,5 @@ Workflow の戻り値から、次を伝えて終わる。戻り値に `stopped` 
 
 - 監査の本体は Workflow の `harness-audit-run` で、このスキルはその入口になる
 - 手順 6 の実行の前に、Workflow の許可プロンプトが出る。`allowed-tools` に `Workflow` を入れていないため
+- 監視の `rate-limit-watch.js` の実行と `TaskStop` は、`allowed-tools` に入れない（P1）。`Bash(node:*)` はどのスクリプトも通し、`TaskStop` は止めるタスクを絞れないため
 - `allowed-tools` の 3 つの `Bash` は、`docs-sync` と同じ読み取り。`git diff` は、前方一致の規則ではオプションを除けず書き込みも通すため、`git fetch` は書き込み先が `tmp/` に決まらないため入れず、許可プロンプトを通す（P1）

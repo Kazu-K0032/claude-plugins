@@ -88,6 +88,7 @@ claude plugin validate "$MOD"
 claude plugin test "$MOD"
 node --test plugins/project/skills/gas/files/tests/*.test.js
 bash .github/scripts/test-guard-destructive.sh .claude/hooks/guard-destructive.sh plugins/project/skills/init-repo/files/.claude/hooks/guard-destructive.sh
+bash .github/scripts/test-guard-terraform.sh plugins/project/skills/terraform/files/.claude/hooks/guard-terraform.sh
 ```
 
 ### 7. コミットを利用者に任せる

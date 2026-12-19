@@ -27,7 +27,8 @@
 
 - マージ先は `develop` にする。GitHub の既定のマージ先は `main` のため、PR を作るときに変える。作った後に変えても、CI は新しいマージ先で動き直す
 - `main` に向けてよいのは、`release/`・`hotfix/` のブランチだけ
-- PR のラベルは、`.github/workflows/label-pr-by-title.yml` がタイトルの `【Bug】` などの分類（前の書式の `[Bug]` も）から付け直す。手で付けた分類のラベルも、タイトルに合わなければ外れる。ラベルを変えたいときは、タイトルを直す
+- 下書き（Draft）の PR では、CI（`.github/workflows/plugin-checks.yml`）は動かない。レビュー待ち（Ready for review）にしたときと、その後のコミットで動く。下書きの間のチェックは skipped で、GitHub は成功と扱うが、何も検査していない。bot の PR は、下書きでも動く
+- PR のラベルは、`.github/workflows/label-pr-by-title.yml` がタイトルの `【Bug】` などの分類（前の書式の `[Bug]` も）から付け直す。手で付けた分類のラベルも、タイトルに合わなければ外れる。ラベルを変えたいときは、タイトルを直す。fork からの PR では動かないため、マージする人が付ける
 
 ## PR をマージする場合
 

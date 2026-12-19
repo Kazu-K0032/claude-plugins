@@ -115,6 +115,8 @@ const REPORT_SCHEMA = {
 }
 
 // --- 観点定義 ---
+// 観点を足したら、code-audit の観点（skills/code-audit/viewpoints.md と workflows/code-audit-run.js の VIEWPOINTS）もそろえる。
+// 対応表は skills/code-audit/pr-review-coverage.md。
 // applies(files) が true の観点だけを起動する（JS で決定的に判定。プロンプト依存にしない）。
 // チェック項目は言語・フレームワークを名指ししない。プロジェクト固有の規約は
 // 各エージェントがリポジトリ内の規約ファイルを探して補う（buildReviewPrompt の「規約の探索」を参照）。
