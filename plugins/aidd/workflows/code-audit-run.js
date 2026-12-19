@@ -7,10 +7,10 @@ export const meta = {
   // 範囲の絞り込み（差分・パス）はスキル側で済ませてあり、ここでは files をそのまま対象にする。
   // 文書（.md など）は検査せず、意図した振る舞いとして Map の段に渡す。
   // 実行前に件数と体数の見込みを示して利用者の確認を取るのはスキル側（workflow からは利用者に質問できない）。
-  // コードやテストは実行しない。出力は tmp/<branch>/code-audit_<timestamp>.md のみ。修正は行わない。
+  // コードやテストは実行しない。出力は tmp/<branch>/code-audit_<timestamp>.md と、検証の枠を超えたときの同じ名前の _unverified.json のみ。修正は行わない。
   name: 'code-audit-run',
   description:
-    'コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違い・レイアウト耐性・反映経路と環境の差・対になる部品の食い違い・入力の型の網羅の候補を束ごとに出し、1 件ずつ敵対的に検証して tmp/<branch>/code-audit_<timestamp>.md に書く。範囲は全体・差分・パス（ディレクトリかファイル）。費用が大きいため直接は呼ばず、見込みを示して確認を取る /aidd:code-audit から呼ぶ（args で { files, viewpoints, scope, confirmed: true } を渡す）',
+    'コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違い・レイアウト耐性・反映経路と環境の差・対になる部品の食い違い・入力の型の網羅の候補を束ごとに出し、1 件ずつ敵対的に検証して tmp/<branch>/code-audit_<timestamp>.md に書く。検証の枠を超えた候補は _unverified.json に残し、args の verify に渡すとその候補だけを検証する。範囲は全体・差分・パス（ディレクトリかファイル）。費用が大きいため直接は呼ばず、見込みを示して確認を取る /aidd:code-audit から呼ぶ（args で { files, viewpoints, scope, confirmed: true } を渡す）',
   // phases の model は進み具合の表示に使う。下の MODELS とそろえる（meta は純粋なリテラルのため、定数を参照できない）
   phases: [
     { title: 'Map', detail: '入口・モジュールの境界・データの流れ・外部との入出力・状態・前提をまとめ、機能の一覧を作る', model: 'opus' },
@@ -61,6 +61,18 @@ const DOC_EXT = /\.(md|mdx|rst|adoc)$|(?<!(^|\/)((requirements|constraints)[^/]*
 // 実行前に数えられる体数（候補の検証を除く）がこれを超えたら実行しない。
 const AGENT_LIMIT = 1000
 const AGENT_PLAN_LIMIT = 900
+// レポートの段の体数（書き出し先を決める 1 体と、レポートを書く 1 体）
+const REPORT_AGENTS = 2
+// 検証しなかった候補の JSON は、この件数ずつ 1 体が読み書きする。1 体に全件を扱わせると、出力やコンテキストの上限に当たるため
+const UNVERIFIED_PER_AGENT = 25
+// 上の JSON を書く体数の分として、検証の枠から先に取り分ける。件数は検査するまで分からないため固定の値にし、
+// 書くときに残りの体数を数えて、上限を超えない分だけ書く
+const UNVERIFIED_RESERVE = 40
+
+// 重大度。検証の枠を超えるときは、この順に検証する
+const SEVERITIES = ['high', 'medium', 'low']
+const SEVERITY_LEGEND =
+  'high=データの破損・誤った結果・止まる処理・要件を満たさない作り, medium=特定の条件でだけ起きる不具合・性能の劣化・保守を難しくするもの, low=軽微・要確認'
 
 // 観点の識別子と、レポートに書く日本語名
 const VIEWPOINTS = {
@@ -174,10 +186,11 @@ const CASES_SCHEMA = {
 const CANDIDATE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['line', 'viewpoint', 'caseId', 'problem', 'condition', 'effect', 'evidence', 'basis', 'source'],
+  required: ['line', 'viewpoint', 'severity', 'caseId', 'problem', 'condition', 'effect', 'evidence', 'basis', 'source'],
   properties: {
     line: { type: 'string', description: '行番号（範囲なら 10-20）' },
     viewpoint: { type: 'string', enum: Object.keys(VIEWPOINTS) },
+    severity: { type: 'string', enum: SEVERITIES, description: `見込みの重大度（${SEVERITY_LEGEND}）。検証の枠を超えるとき、重い順に検証する` },
     caseId: { type: 'string', description: '当てたケースの id（ケースに無い観点から見つけたなら空文字）' },
     problem: { type: 'string', description: '何が問題か（1 文）' },
     condition: { type: 'string', description: '起きる条件（入力と状態）' },
@@ -208,6 +221,30 @@ const INSPECT_SCHEMA = {
   },
 }
 
+// --verify: JSON から読み出した候補
+const LOAD_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['total', 'context', 'candidates'],
+  properties: {
+    total: { type: 'integer', description: 'JSON の candidates の全件数。読めなければ 0' },
+    context: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['range', 'unseen', 'summary'],
+      properties: { range: { type: 'string' }, unseen: { type: 'string' }, summary: { type: 'string' } },
+    },
+    candidates: {
+      type: 'array',
+      items: {
+        ...CANDIDATE_SCHEMA,
+        required: ['file', 'line', 'viewpoint', 'severity', 'problem'],
+        properties: { ...CANDIDATE_SCHEMA.properties, file: { type: 'string' }, caseText: { type: 'string' } },
+      },
+    },
+  },
+}
+
 // Verify: 候補 1 件の判定
 const VERDICT_SCHEMA = {
   type: 'object',
@@ -216,7 +253,7 @@ const VERDICT_SCHEMA = {
   properties: {
     isReal: { type: 'boolean', description: '本当に起きる経路があれば true' },
     needsCheck: { type: 'boolean', description: '動的な呼び出しで使われうる不要なコードなど、静的には言い切れないものは true（severity は low）' },
-    severity: { type: 'string', enum: ['high', 'medium', 'low'] },
+    severity: { type: 'string', enum: SEVERITIES },
     path: { type: 'string', description: 'たどった経路（入口からこの行までの ファイル:行 の並び）' },
     reason: { type: 'string', description: '確定・落とした理由（既存のガード・テスト・仕様のどれを見たか）' },
     fix: { type: 'string', description: '直し方（1〜2 文）' },
@@ -236,13 +273,21 @@ const VERDICT_SCHEMA = {
   },
 }
 
-// Report: 書き出し先パス
-const REPORT_SCHEMA = {
+// Report: 書き出し先と、書き込んだパス
+const PATHS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['base'],
+  properties: {
+    base: { type: 'string', description: '書き出し先の、拡張子を除いた相対パス（例: tmp/feature-x/code-audit_20260101_120000）' },
+  },
+}
+const WRITTEN_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['path'],
   properties: {
-    path: { type: 'string', description: '実際に書き込んだレポートファイルの相対パス' },
+    path: { type: 'string', description: '実際に書き込んだファイルの相対パス。書けなかったら空文字' },
   },
 }
 
@@ -270,6 +315,46 @@ function makeBatches(list) {
 
 // 重複を除いた配列にする（順は最初に出た順）
 const uniq = (list) => [...new Set(list)]
+
+// 重大度の高い順に並べる（同じ重大度は、元の順のまま）
+const bySeverity = (list) => [...list].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity))
+const str = (v) => (typeof v === 'string' ? v : '')
+
+// --- 候補 ---
+// 検証に渡せる形にそろえる。--verify で渡された JSON の候補と、JSON に残す候補にも使う
+const isCandidate = (c) =>
+  !!c && typeof c.file === 'string' && !!c.file && typeof c.problem === 'string' && Object.prototype.hasOwnProperty.call(VIEWPOINTS, c.viewpoint)
+function normalizeCandidate(c) {
+  return {
+    file: c.file,
+    line: str(c.line),
+    viewpoint: c.viewpoint,
+    severity: SEVERITIES.includes(c.severity) ? c.severity : 'medium',
+    caseId: str(c.caseId),
+    ...(c.caseText ? { caseText: str(c.caseText) } : {}),
+    problem: c.problem,
+    condition: str(c.condition),
+    effect: str(c.effect),
+    evidence: str(c.evidence),
+    basis: Object.prototype.hasOwnProperty.call(BASIS, c.basis) ? c.basis : 'general',
+    source: str(c.source),
+  }
+}
+
+// --verify: 前回検証しなかった候補の JSON のパス（args.verify.source）。指定が無ければ null。
+// 中身はエージェントに読ませる。呼び出し元が中身を args に書き写すと、件数が多いときに渡せないため
+function verifySourceOf(raw) {
+  if (!raw) return null
+  let v = raw
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v)
+    } catch (e) {
+      v = { source: v }
+    }
+  }
+  return str(v && v.source)
+}
 
 // --- 範囲の説明 ---
 // 呼び出し元が絞り込んだ範囲（全体・差分・パス）を、レポートの注記に書く文にする。
@@ -304,7 +389,9 @@ function describeScope(scope, count) {
 }
 
 // --- args の解釈 ---
-// { files: [{ path, bytes }] | [path], viewpoints: <観点の本文>, scope: { kind, base?, paths?, total? }, confirmed: true } を受け取る。
+// { files: [{ path, bytes }] | [path], viewpoints: <観点の本文>, scope: { kind, base?, paths?, total? }, confirmed: true,
+//   verify?: { source }, testVerifyBudget? } を受け取る。
+// testVerifyBudget は、検証の枠を超えたときの動きを小さい範囲で確かめるためのテスト用の値で、/aidd:code-audit は渡さない。
 // 文字列化された JSON で渡されても読めるようにする。
 let input = args
 if (typeof input === 'string') {
@@ -325,19 +412,21 @@ const codeEntries = entries.filter((e) => !DOC_EXT.test(e.path))
 const codeFiles = codeEntries.map((e) => e.path)
 const docFiles = entries.filter((e) => DOC_EXT.test(e.path)).map((e) => e.path)
 const viewpoints = input && typeof input.viewpoints === 'string' ? input.viewpoints.trim() : ''
-const scope = parseScope(input && input.scope)
-const scopeNote = describeScope(scope, entries.length)
+const verifySource = verifySourceOf(input && input.verify)
+const verifyMode = verifySource !== null
+const testVerifyBudget = input && Number.isInteger(input.testVerifyBudget) && input.testVerifyBudget >= 0 ? input.testVerifyBudget : null
+const scope = verifyMode ? null : parseScope(input && input.scope)
 
 // 見込みを示して利用者の確認を取るのはスキル側。確認を通っていない呼び出しは、費用が大きいため走らせない
 if (!input || input.confirmed !== true) {
   log('利用者の確認を経ていないため終了する。/aidd:code-audit から呼ぶ（見込みを示して確認を取り、args に confirmed: true を渡す）')
   return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'not-confirmed' }
 }
-if (entries.length === 0) {
+if (!verifyMode && entries.length === 0) {
   log('対象のファイルが渡されていないため終了する。/aidd:code-audit から呼ぶ（args の files に対象のパスを渡す）')
   return { file: null, files: 0, confirmed: 0, stopped: 'no-files' }
 }
-if (codeFiles.length === 0) {
+if (!verifyMode && codeFiles.length === 0) {
   log(`範囲の ${entries.length} 件が全て文書で、検査するコードが無いため終了する。範囲を選び直す`)
   return { file: null, files: 0, docs: docFiles.length, confirmed: 0, stopped: 'no-code' }
 }
@@ -347,9 +436,54 @@ if (!viewpoints) {
   return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'no-viewpoints' }
 }
 
-const batches = makeBatches(codeEntries)
-// Map 1・Cases 1・Inspect が束の数・Report 1。候補の検証は候補の数だけ増えるため、ここには入れない
-const planned = 1 + 1 + batches.length + 1
+// --- --verify の候補を読み出す ---
+// UNVERIFIED_PER_AGENT 件ずつを 1 体が読み出す。件数が足りない塊は、1 回だけ読み直す
+function loadChunk(i) {
+  const from = i * UNVERIFIED_PER_AGENT
+  return agent(
+    [
+      `${verifySource} の候補を読み出して返せ。内容は 1 文字も変えず、要約しない。ファイルは書かない。`,
+      `- Bash で次を実行し、出力の total・context・candidates をそのまま返す: node -e "const d=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));console.log(JSON.stringify({total:d.candidates.length,context:d.context,candidates:d.candidates.slice(${from},${from + UNVERIFIED_PER_AGENT})}))" "${verifySource}"`,
+      `- node が無ければ、Read で読み、candidates の ${from + 1} 件目から ${from + UNVERIFIED_PER_AGENT} 件目までを返す。`,
+      '- ファイルが無い・JSON として読めないときは、total を 0、candidates を空配列、context の各項目を空文字にする。',
+    ].join('\n'),
+    { label: `verify-load:${i + 1}`, phase: 'Verify', schema: LOAD_SCHEMA, ...MODELS.report }
+  )
+}
+async function loadFull(i) {
+  const full = (r) => !!r && r.candidates.length === Math.min(UNVERIFIED_PER_AGENT, r.total - i * UNVERIFIED_PER_AGENT)
+  const first = await loadChunk(i)
+  if (full(first) || (first && !first.total)) return first
+  const again = await loadChunk(i)
+  return full(again) ? again : first || again
+}
+async function loadCandidates() {
+  if (!verifySource) return null
+  const head = await loadFull(0)
+  if (!head || !head.total) return null
+  const loaders = Math.ceil(head.total / UNVERIFIED_PER_AGENT)
+  const tail = await parallel(Array.from({ length: loaders - 1 }, (_, i) => () => loadFull(i + 1)))
+  const list = [head, ...tail].flatMap((r) => (r ? r.candidates : []))
+  return { total: head.total, context: head.context, candidates: list.filter(isCandidate).map(normalizeCandidate), loaders }
+}
+
+let verifyInput = null
+if (verifyMode) {
+  phase('Verify')
+  verifyInput = await loadCandidates()
+  if (!verifyInput || verifyInput.candidates.length === 0) {
+    log('--verify の JSON に、検証できる候補が無いため終了する。JSON のパスと中身を確かめる')
+    return { file: null, files: 0, confirmed: 0, stopped: 'no-candidates' }
+  }
+}
+const scopeNote = verifyMode
+  ? { range: str(verifyInput.context.range) || '前回の実行の範囲（分からない）', unseen: str(verifyInput.context.unseen) }
+  : describeScope(scope, entries.length)
+
+const batches = verifyMode ? [] : makeBatches(codeEntries)
+// Map 1・Cases 1・Inspect が束の数・Report が REPORT_AGENTS。--verify のときは、候補の読み出しと Report だけ。
+// 候補の検証は候補の数だけ増えるため、ここには入れない
+const planned = verifyMode ? verifyInput.loaders + REPORT_AGENTS : 1 + 1 + batches.length + REPORT_AGENTS
 if (planned > AGENT_PLAN_LIMIT) {
   log(
     `コード ${codeFiles.length} ファイル（束 ${batches.length}）で、エージェントが ${planned} 体以上要る。` +
@@ -357,9 +491,20 @@ if (planned > AGENT_PLAN_LIMIT) {
   )
   return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'too-many-agents' }
 }
-// 候補の検証に使える体数。超えた候補は検証せず、件数をレポートに書く
-const verifyBudget = Math.max(0, AGENT_LIMIT - planned - 5)
-log(`コード ${codeFiles.length} ファイル / 文書 ${docFiles.length} ファイル / 束 ${batches.length} / 候補の検証を除くエージェント ${planned} 体（検証は ${verifyBudget} 体まで）`)
+// 候補の検証に使える体数。超えた候補は検証せず、_unverified.json に残す
+const budgetLimit = Math.max(0, AGENT_LIMIT - planned - UNVERIFIED_RESERVE - 5)
+const verifyBudget = testVerifyBudget === null ? budgetLimit : Math.min(budgetLimit, testVerifyBudget)
+// 束ごとに均等に配る枠。割り切れない分と使われなかった分は、最後に残りの候補へ重大度の順に配る
+const quota = batches.length ? Math.floor(verifyBudget / batches.length) : 0
+if (verifyMode) {
+  log(`--verify: ${verifySource} の候補 ${verifyInput.candidates.length} 件を検証する（検証は ${verifyBudget} 体まで）`)
+} else {
+  log(
+    `コード ${codeFiles.length} ファイル / 文書 ${docFiles.length} ファイル / 束 ${batches.length} / 候補の検証を除くエージェント ${planned} 体` +
+      `（検証は ${verifyBudget} 体まで。束ごとに ${quota} 体）`
+  )
+}
+if (testVerifyBudget !== null) log(`テスト用の指定（testVerifyBudget=${testVerifyBudget}）で、検証の枠を ${verifyBudget} 体にしている`)
 log(`範囲: ${scopeNote.range}`)
 log(`モデルと effort（段ごとに固定）: ${MODELS_NOTE}`)
 
@@ -368,212 +513,258 @@ const scopeLine = narrowed
   ? `範囲は ${scopeNote.range}。範囲のコードに関わる機能を中心に見る。呼び出し元とデータの流れを知るため、範囲の外のファイルも読んでよい。`
   : '範囲はリポジトリ全体。'
 
+// --- 検証 ---
+// 候補 1 件を、1 体で敵対的に検証する。Inspect の候補と --verify の候補で、同じ手順を使う
+let cases = []
+function verifyOne(c) {
+  // --verify の候補はケースの一覧が無いため、JSON に残した caseText を使う
+  const hit = cases.find((x) => x.id === c.caseId)
+  return agent(
+    [
+      '次の不具合の候補を敵対的に検証せよ。確証が持てなければ isReal=false を既定とする。',
+      '',
+      '候補（JSON）:',
+      JSON.stringify(c),
+      '',
+      ...(hit ? ['当てたケース（JSON）:', JSON.stringify(hit), ''] : c.caseText ? ['当てたケース:', c.caseText, ''] : []),
+      '【観点】',
+      viewpoints,
+      '',
+      '手順:',
+      '1. 候補のファイルと行を Read する。',
+      '2. 入口からこの行までの呼び出し元を Grep / Read でたどり、候補の条件（入力と状態）が本当に届くかを確かめる。',
+      '3. 既存のガード（入力の検証・型・例外処理・リトライ）、テスト、仕様（docs・ADR・README）が、その条件を防いでいないかを確かめる。',
+      '4. dead（不要なコード）は、リポジトリ全体を Grep して参照が無いかを確かめる。文字列でのディスパッチ・リフレクション・フレームワークの規約による自動読み込みで使われうるなら、isReal=true・needsCheck=true・severity=low にする。',
+      '5. comment（コメントと実装の食い違い）は、コメントが書く挙動と実装の挙動を比べ、どちらが正しいかを仕様・テスト・呼び出し元から判断する。fix には、直す側（コメントか実装か）を書く。',
+      '6. basis=spec は、source の文書を Read し、原文で要件・構成・決定を確かめる。basis=general は、source の推奨・慣行が、この技術と版に本当に当てはまるかを確かめる。',
+      '7. リポジトリの決まり（.claude/rules/・docs/strategies/・ADR）を Grep し、意図して選んだ作りでないかを確かめる。',
+      '8. pair は、対になる相手を Read し、違いが仕様や決まりで意図したもの（画面の幅による出し分けなど）でないかを確かめる。',
+      '9. delivery は、CI/CD の設定と手順書を Read し、候補の種類に合わせて確かめる。反映の漏れは、自動で反映されないこと・後処理や順番の手順が無いこと。直接書いた値（絶対パス・localhost など）は、ほかの環境でもその値が使われること。IaC は、変えた属性がリソースの作り直しになること。直接書いた値と作り直しは、反映されることで起きるため、反映の手順があっても落とさない。',
+      '',
+      '誤検出として落とすもの:',
+      '- 呼び出し元が、候補の条件の入力を渡さない（届く経路が無い）もの',
+      '- 既存のガード・テスト・仕様で防がれているもの',
+      '- 仕様で意図した振る舞いと書かれているもの',
+      '- 具体的な場面（その操作・入力・データの量のとき、何が起きるか）を示せない「〜すべき」だけのもの',
+      '- リポジトリの決まりが意図して選んだ作り',
+      '- basis=general で、source の推奨・慣行がこの技術・版に当てはまらないもの',
+      '- layout で、色・余白・書体だけのずれで、読めて操作もできるもの',
+      '',
+      'ただし、意図の根拠がコメントとテストの期待値だけで、画面・API の名前やほかの一覧と食い違うときは、上の「仕様で意図した振る舞い」「仕様で防がれている」に当てて落とさず、isReal=true にする。コメントとテストは、今の実装を写しただけのことがあるため。',
+      '',
+      `severity は影響度（${SEVERITY_LEGEND}）で付ける。`,
+      'path には、たどった経路を ファイル:行 の並びで書く。reason には、確定・落とした理由を、見たガード・テスト・仕様とともに書く。fix には直し方を 1〜2 文で書く。',
+      'browser には、動いているサーバーをブラウザで開いて確かめられるか（開くページ・操作・見るもの・データを書き換えるか）を書く。画面の幅が条件の指摘は、observe に確かめる幅（例: 375px）を必ず書く。サーバーの内部だけで起きて画面・コンソール・ネットワークに出ないものは possible=false にする。',
+      'ファイルの修正はしない。コードやテストは実行しない。',
+    ].join('\n'),
+    { label: `verify:${c.file}:${c.line}`, phase: 'Verify', schema: VERDICT_SCHEMA, ...MODELS.verify }
+  ).then((v) => (v ? { ...c, ...v, severity: v.needsCheck ? 'low' : v.severity } : null))
+}
+async function verifyAll(list) {
+  const verdicts = await parallel(list.map((c) => () => verifyOne(c)))
+  return { done: verdicts.filter(Boolean), failed: list.filter((c, i) => !verdicts[i]) }
+}
+
 // --- 本体 ---
 
-// 1. Map: システムの地図を作る。文書・テストは、意図した振る舞いとして読む。
-phase('Map')
-const map = await agent(
-  [
-    'このリポジトリのコードを読み、システムの地図を作れ。後の段が、機能ごとに起こりうるケースを洗い出すのに使う。',
-    '',
-    scopeLine,
-    '',
-    '範囲のコード（検査の対象。features の files にはこの中のパスだけを入れる）:',
-    JSON.stringify(codeFiles),
-    '',
-    '範囲の文書（検査しない。意図した振る舞いとして読む）:',
-    docFiles.length ? JSON.stringify(docFiles) : '（なし）',
-    '',
-    '【まとめること】Glob / Grep / Read で調べる。',
-    '- entrypoints: 入口（HTTP のルート・CLI・トリガー・ジョブ・フック・export された公開関数など）。画面か API のルートなら、urlPath に URL のパスを書く',
-    '- modules: 主なモジュールと、その境界・役割',
-    '- externalIO: 外部との入出力（DB・外部 API・ファイル・環境変数・ネットワーク）',
-    '- state: 持つ状態（キャッシュ・セッション・グローバル変数・永続化）',
-    '- stack: 使っている技術。package.json などの依存の定義と、設定ファイルから確かめる',
-    '- architecture: `docs/architecture/` などの構成の文書の要点と、実装のどこが構成要素に当たるか。依存の向きとリクエストの経路が文書と違えば、そのことも書く',
-    '- intentSources: 意図した振る舞いとして読んだもの。`docs/specs/`（機能要件・非機能要件）・`docs/architecture/`・ADR・README・`.claude/rules/`・`docs/strategies/`・テストの期待値を探して読む',
-    '- features: 機能の一覧。範囲のコードのどのファイルも、どれかの機能に入れる。invariants には、その機能が前提にしていること（入力の形・呼ぶ順序・一意性など）を書く。intent には、意図した振る舞いと出典を書く',
-    '',
-    '推測で入口や機能を作らない。読んで確かめたものだけを書く。ファイルの修正はしない。コードやテストは実行しない。',
-  ].join('\n'),
-  { label: 'map', phase: 'Map', schema: MAP_SCHEMA, ...MODELS.map }
-)
-if (!map) {
-  // 地図が無いままケースを作ると、一般論で候補を挙げてしまうため止める
-  log('システムの地図を作れなかったため終了する（エージェントの失敗・スキップ）')
-  return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'map-failed' }
-}
-const codeSet = new Set(codeFiles)
-const features = (map.features || []).map((f) => ({ ...f, files: (f.files || []).filter((p) => codeSet.has(p)) }))
-log(`地図: 入口 ${(map.entrypoints || []).length} / モジュール ${(map.modules || []).length} / 機能 ${features.length}`)
+let map = null
+let features = []
+let uncovered = []
+let notInspectedFiles = []
+let candidateCount = 0
+let unverifiedList = []
+const verdictsAll = []
+const failedCandidates = []
 
-// 2. Cases: 機能ごとに、観点から確かめるケースを列挙する。
-phase('Cases')
-const casesOut = await agent(
-  [
-    '次のシステムの地図の機能ごとに、確かめるケースを列挙せよ。後の段が、ファイルごとにケースを当てて不具合の候補を探す。',
-    '',
-    '【観点】（この観点だけで列挙する）',
-    viewpoints,
-    '',
-    '【システムの地図】（JSON）',
-    JSON.stringify({ ...map, features }),
-    '',
-    '【列挙の仕方】',
-    `- 機能ごとに、観点（${VIEWPOINT_LEGEND}）の表の例から、その機能に当てはまるケースを挙げる。当てはまらない観点は挙げない`,
-    '- 機能の invariants と intent を崩す入力・状態を、優先して挙げる。intent にあるのに実装に無さそうな分岐と、非機能要件・構成の文書に合わない作りは spec として挙げる',
-    '- 文書に無くても、stack の技術で一般的に考慮すべきこと（失敗の見え方・読み込みとメモリの効率・処理の置き場所の使い分けなど）は、その機能に当てはまればケースにする。リポジトリの決まり（.claude/rules/・docs/strategies/・ADR）が別の作り方を決めていれば、そちらに合わせる',
-    '- case には、どんな入力・状態のときに、何を確かめるかを 1 文で書く（例: 一覧が空のとき、先頭の要素を読んで落ちないか）',
-    '- files には、そのケースを確かめるコードのパスを、機能の files から選んで入れる。機能全体に当たるなら空配列にする',
-    '- 必要なら Read でコードを確かめてよい。ファイルの修正はしない',
-  ].join('\n'),
-  { label: 'cases', phase: 'Cases', schema: CASES_SCHEMA, ...MODELS.cases }
-)
-if (!casesOut) {
-  log('ケースを洗い出せなかったため終了する（エージェントの失敗・スキップ）')
-  return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'cases-failed' }
-}
-const featureById = new Map(features.map((f) => [f.id, f]))
-const cases = (casesOut.cases || []).filter((c) => Object.prototype.hasOwnProperty.call(VIEWPOINTS, c.viewpoint))
-// ケースが当たるファイル。files が空なら、機能のファイル全体に当てる
-const casesFor = (file) =>
-  cases.filter((c) => {
-    const own = (c.files || []).filter((p) => codeSet.has(p))
-    if (own.length) return own.includes(file)
-    const f = featureById.get(c.featureId)
-    return !!f && f.files.includes(file)
-  })
-const uncovered = codeFiles.filter((f) => casesFor(f).length === 0)
-log(`ケース: ${cases.length} 件（${Object.entries(VIEWPOINTS).map(([k, n]) => `${n} ${cases.filter((c) => c.viewpoint === k).length}`).join('・')}）`)
-if (uncovered.length > 0) {
-  log(`ケースが当たらないファイル: ${uncovered.length} 件（観点から直接見る）`)
-}
-
-// 3. Inspect → Verify: pipeline。束の検査が終わりしだい、その束の候補を 1 件ずつ並行して検証する。
-//    検証の体数は verifyBudget までにし、超えた候補は検証せず件数を数える（黙って落とさない）。
-phase('Inspect')
-let verifyUsed = 0
-let unverified = 0
-const perBatch = await pipeline(
-  batches,
-  (batch) => {
-    const targets = batch.map((f) => ({ file: f, cases: casesFor(f) }))
-    const usedCases = uniq(targets.flatMap((t) => t.cases.map((c) => c.id)))
-    return agent(
-      [
-        `次の ${batch.length} 件のコードを精読し、ケースを当てて不具合の候補を出せ。results にはファイルごとに 1 件ずつ返す（候補が無ければ candidates は空配列）。`,
-        '',
-        scopeLine,
-        '',
-        '対象のファイルと、当てるケースの id:',
-        ...targets.map((t) => `- ${t.file}: ${t.cases.length ? t.cases.map((c) => c.id).join(', ') : '（ケースなし。観点から直接見る）'}`),
-        '',
-        ...(usedCases.length ? ['ケース（JSON）:', JSON.stringify(cases.filter((c) => usedCases.includes(c.id))), ''] : []),
-        '【観点】',
-        viewpoints,
-        '',
-        '【出し方】',
-        '- ケースごとに、そのケースが起きる入力・状態で、コードが正しく動くかを読む。呼び出し元・呼び出し先は Grep / Read でたどる',
-        '- dead（不要なコード）は、関数名・export 名・ファイル名で、リポジトリ全体を Grep し、参照が無いことを確かめてから挙げる。依存の定義は、1 件ずつ参照と突き合わせる',
-        '- comment（コメントと実装の食い違い）は、コメント・docstring が書く挙動（回数・上限・既定値・戻り値・例外など）を、実装の実際の挙動と比べて挙げる。コメントとほかの文書の食い違いは挙げない',
-        '- layout（レイアウト耐性）は、読めるか・操作できるかに限る。色・余白・書体だけのずれは挙げない',
-        '- delivery（反映経路と環境の差）は、CI/CD の設定（.github/workflows/ など）と手順書を読み、対象のファイルがどう反映されるかを確かめてから挙げる',
-        '- pair（対になる部品の食い違い）は、対になる相手（PC と SP・作成と編集など）を Glob / Grep で探し、両方を読んでから挙げる。相手が範囲の外でも読んでよい',
-        '- basis と source を必ず書く。文書に無い一般的な考慮（basis=general）は、その技術の公式の推奨か広く知られた慣行に基づかせ、source に書く。condition と effect には、その操作・入力・データの量のとき、利用者・運用者・サーバーに何が起きるかを書く',
-        '- リポジトリの決まり（.claude/rules/・docs/strategies/・ADR）が意図して選んだ作りは挙げない',
-        '- 疑いが強ければ、確証が無くても挙げてよい（後段で 1 件ずつ検証する）。具体的な場面を示せない「〜すべき」だけの指摘と、命名・書き方の好みでは挙げない',
-        '- line・condition・effect・evidence は、後段が同じ箇所を開けるよう具体的に書く',
-        '- ファイルの修正はしない。コードやテストは実行しない',
-      ].join('\n'),
-      { label: `inspect:${batch[0]}${batch.length > 1 ? ` +${batch.length - 1}` : ''}`, phase: 'Inspect', schema: INSPECT_SCHEMA, ...MODELS.inspect }
-    )
-  },
-  async (inspected, batch) => {
-    if (!inspected) return null
-    // 頼んでいないファイルの結果は捨て、同じファイルの結果は 1 件にする
-    const byFile = new Map()
-    for (const r of inspected.results || []) {
-      if (batch.includes(r.file) && !byFile.has(r.file)) byFile.set(r.file, r)
-    }
-    const results = [...byFile.values()]
-    const candidates = results.flatMap((r) =>
-      (r.candidates || []).filter((c) => Object.prototype.hasOwnProperty.call(VIEWPOINTS, c.viewpoint)).map((c) => ({ file: r.file, ...c }))
-    )
-    const room = Math.max(0, verifyBudget - verifyUsed)
-    const toVerify = candidates.slice(0, room)
-    verifyUsed += toVerify.length
-    unverified += candidates.length - toVerify.length
-    const verdicts = await parallel(
-      toVerify.map((c) => () =>
-        agent(
-          [
-            '次の不具合の候補を敵対的に検証せよ。確証が持てなければ isReal=false を既定とする。',
-            '',
-            '候補（JSON）:',
-            JSON.stringify(c),
-            '',
-            ...(c.caseId && cases.some((x) => x.id === c.caseId)
-              ? ['当てたケース（JSON）:', JSON.stringify(cases.find((x) => x.id === c.caseId)), '']
-              : []),
-            '【観点】',
-            viewpoints,
-            '',
-            '手順:',
-            '1. 候補のファイルと行を Read する。',
-            '2. 入口からこの行までの呼び出し元を Grep / Read でたどり、候補の条件（入力と状態）が本当に届くかを確かめる。',
-            '3. 既存のガード（入力の検証・型・例外処理・リトライ）、テスト、仕様（docs・ADR・README）が、その条件を防いでいないかを確かめる。',
-            '4. dead（不要なコード）は、リポジトリ全体を Grep して参照が無いかを確かめる。文字列でのディスパッチ・リフレクション・フレームワークの規約による自動読み込みで使われうるなら、isReal=true・needsCheck=true・severity=low にする。',
-            '5. comment（コメントと実装の食い違い）は、コメントが書く挙動と実装の挙動を比べ、どちらが正しいかを仕様・テスト・呼び出し元から判断する。fix には、直す側（コメントか実装か）を書く。',
-            '6. basis=spec は、source の文書を Read し、原文で要件・構成・決定を確かめる。basis=general は、source の推奨・慣行が、この技術と版に本当に当てはまるかを確かめる。',
-            '7. リポジトリの決まり（.claude/rules/・docs/strategies/・ADR）を Grep し、意図して選んだ作りでないかを確かめる。',
-            '8. pair は、対になる相手を Read し、違いが仕様や決まりで意図したもの（画面の幅による出し分けなど）でないかを確かめる。',
-            '9. delivery は、CI/CD の設定と手順書を Read し、候補の種類に合わせて確かめる。反映の漏れは、自動で反映されないこと・後処理や順番の手順が無いこと。直接書いた値（絶対パス・localhost など）は、ほかの環境でもその値が使われること。IaC は、変えた属性がリソースの作り直しになること。直接書いた値と作り直しは、反映されることで起きるため、反映の手順があっても落とさない。',
-            '',
-            '誤検出として落とすもの:',
-            '- 呼び出し元が、候補の条件の入力を渡さない（届く経路が無い）もの',
-            '- 既存のガード・テスト・仕様で防がれているもの',
-            '- 仕様で意図した振る舞いと書かれているもの',
-            '- 具体的な場面（その操作・入力・データの量のとき、何が起きるか）を示せない「〜すべき」だけのもの',
-            '- リポジトリの決まりが意図して選んだ作り',
-            '- basis=general で、source の推奨・慣行がこの技術・版に当てはまらないもの',
-            '- layout で、色・余白・書体だけのずれで、読めて操作もできるもの',
-            '',
-            'ただし、意図の根拠がコメントとテストの期待値だけで、画面・API の名前やほかの一覧と食い違うときは、上の「仕様で意図した振る舞い」「仕様で防がれている」に当てて落とさず、isReal=true にする。コメントとテストは、今の実装を写しただけのことがあるため。',
-            '',
-            'severity は影響度（high=データの破損・誤った結果・止まる処理・要件を満たさない作り, medium=特定の条件でだけ起きる不具合・性能の劣化・保守を難しくするもの, low=軽微・要確認）で付ける。',
-            'path には、たどった経路を ファイル:行 の並びで書く。reason には、確定・落とした理由を、見たガード・テスト・仕様とともに書く。fix には直し方を 1〜2 文で書く。',
-            'browser には、動いているサーバーをブラウザで開いて確かめられるか（開くページ・操作・見るもの・データを書き換えるか）を書く。画面の幅が条件の指摘は、observe に確かめる幅（例: 375px）を必ず書く。サーバーの内部だけで起きて画面・コンソール・ネットワークに出ないものは possible=false にする。',
-            'ファイルの修正はしない。コードやテストは実行しない。',
-          ].join('\n'),
-          { label: `verify:${c.file}:${c.line}`, phase: 'Verify', schema: VERDICT_SCHEMA, ...MODELS.verify }
-        ).then((v) => (v ? { ...c, ...v, severity: v.needsCheck ? 'low' : v.severity } : null))
-      )
-    )
-    const done = verdicts.filter(Boolean)
-    const failedFiles = uniq(toVerify.filter((c, i) => !verdicts[i]).map((c) => c.file))
-    return { results, candidates: candidates.length, verdicts: done, failed: toVerify.length - done.length, failedFiles }
+if (verifyMode) {
+  // --verify: 前回検証しなかった候補だけを、重大度の順に枠まで検証する
+  phase('Verify')
+  const sorted = bySeverity(verifyInput.candidates)
+  candidateCount = sorted.length
+  unverifiedList = sorted.slice(verifyBudget)
+  const r = await verifyAll(sorted.slice(0, verifyBudget))
+  verdictsAll.push(...r.done)
+  failedCandidates.push(...r.failed)
+} else {
+  // 1. Map: システムの地図を作る。文書・テストは、意図した振る舞いとして読む。
+  phase('Map')
+  map = await agent(
+    [
+      'このリポジトリのコードを読み、システムの地図を作れ。後の段が、機能ごとに起こりうるケースを洗い出すのに使う。',
+      '',
+      scopeLine,
+      '',
+      '範囲のコード（検査の対象。features の files にはこの中のパスだけを入れる）:',
+      JSON.stringify(codeFiles),
+      '',
+      '範囲の文書（検査しない。意図した振る舞いとして読む）:',
+      docFiles.length ? JSON.stringify(docFiles) : '（なし）',
+      '',
+      '【まとめること】Glob / Grep / Read で調べる。',
+      '- entrypoints: 入口（HTTP のルート・CLI・トリガー・ジョブ・フック・export された公開関数など）。画面か API のルートなら、urlPath に URL のパスを書く',
+      '- modules: 主なモジュールと、その境界・役割',
+      '- externalIO: 外部との入出力（DB・外部 API・ファイル・環境変数・ネットワーク）',
+      '- state: 持つ状態（キャッシュ・セッション・グローバル変数・永続化）',
+      '- stack: 使っている技術。package.json などの依存の定義と、設定ファイルから確かめる',
+      '- architecture: `docs/architecture/` などの構成の文書の要点と、実装のどこが構成要素に当たるか。依存の向きとリクエストの経路が文書と違えば、そのことも書く',
+      '- intentSources: 意図した振る舞いとして読んだもの。`docs/specs/`（機能要件・非機能要件）・`docs/architecture/`・ADR・README・`.claude/rules/`・`docs/strategies/`・テストの期待値を探して読む',
+      '- features: 機能の一覧。範囲のコードのどのファイルも、どれかの機能に入れる。invariants には、その機能が前提にしていること（入力の形・呼ぶ順序・一意性など）を書く。intent には、意図した振る舞いと出典を書く',
+      '',
+      '推測で入口や機能を作らない。読んで確かめたものだけを書く。ファイルの修正はしない。コードやテストは実行しない。',
+    ].join('\n'),
+    { label: 'map', phase: 'Map', schema: MAP_SCHEMA, ...MODELS.map }
+  )
+  if (!map) {
+    // 地図が無いままケースを作ると、一般論で候補を挙げてしまうため止める
+    log('システムの地図を作れなかったため終了する（エージェントの失敗・スキップ）')
+    return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'map-failed' }
   }
-)
+  const codeSet = new Set(codeFiles)
+  features = (map.features || []).map((f) => ({ ...f, files: (f.files || []).filter((p) => codeSet.has(p)) }))
+  log(`地図: 入口 ${(map.entrypoints || []).length} / モジュール ${(map.modules || []).length} / 機能 ${features.length}`)
 
-const finished = perBatch.filter(Boolean)
-const inspectedFiles = new Set(finished.flatMap((b) => b.results.map((r) => r.file)))
-// 検査できなかったファイルは、件数だけでなくパスも出す。そのパスだけを範囲にして再実行できるようにするため
-const notInspectedFiles = codeFiles.filter((f) => !inspectedFiles.has(f))
-const notInspected = notInspectedFiles.length
-const candidateCount = finished.reduce((n, b) => n + b.candidates, 0)
-const allVerdicts = finished.flatMap((b) => b.verdicts)
+  // 2. Cases: 機能ごとに、観点から確かめるケースを列挙する。
+  phase('Cases')
+  const casesOut = await agent(
+    [
+      '次のシステムの地図の機能ごとに、確かめるケースを列挙せよ。後の段が、ファイルごとにケースを当てて不具合の候補を探す。',
+      '',
+      '【観点】（この観点だけで列挙する）',
+      viewpoints,
+      '',
+      '【システムの地図】（JSON）',
+      JSON.stringify({ ...map, features }),
+      '',
+      '【列挙の仕方】',
+      `- 機能ごとに、観点（${VIEWPOINT_LEGEND}）の表の例から、その機能に当てはまるケースを挙げる。当てはまらない観点は挙げない`,
+      '- 機能の invariants と intent を崩す入力・状態を、優先して挙げる。intent にあるのに実装に無さそうな分岐と、非機能要件・構成の文書に合わない作りは spec として挙げる',
+      '- 文書に無くても、stack の技術で一般的に考慮すべきこと（失敗の見え方・読み込みとメモリの効率・処理の置き場所の使い分けなど）は、その機能に当てはまればケースにする。リポジトリの決まり（.claude/rules/・docs/strategies/・ADR）が別の作り方を決めていれば、そちらに合わせる',
+      '- case には、どんな入力・状態のときに、何を確かめるかを 1 文で書く（例: 一覧が空のとき、先頭の要素を読んで落ちないか）',
+      '- files には、そのケースを確かめるコードのパスを、機能の files から選んで入れる。機能全体に当たるなら空配列にする',
+      '- 必要なら Read でコードを確かめてよい。ファイルの修正はしない',
+    ].join('\n'),
+    { label: 'cases', phase: 'Cases', schema: CASES_SCHEMA, ...MODELS.cases }
+  )
+  if (!casesOut) {
+    log('ケースを洗い出せなかったため終了する（エージェントの失敗・スキップ）')
+    return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'cases-failed' }
+  }
+  const featureById = new Map(features.map((f) => [f.id, f]))
+  cases = (casesOut.cases || []).filter((c) => Object.prototype.hasOwnProperty.call(VIEWPOINTS, c.viewpoint))
+  // ケースが当たるファイル。files が空なら、機能のファイル全体に当てる
+  const casesFor = (file) =>
+    cases.filter((c) => {
+      const own = (c.files || []).filter((p) => codeSet.has(p))
+      if (own.length) return own.includes(file)
+      const f = featureById.get(c.featureId)
+      return !!f && f.files.includes(file)
+    })
+  uncovered = codeFiles.filter((f) => casesFor(f).length === 0)
+  log(`ケース: ${cases.length} 件（${Object.entries(VIEWPOINTS).map(([k, n]) => `${n} ${cases.filter((c) => c.viewpoint === k).length}`).join('・')}）`)
+  if (uncovered.length > 0) {
+    log(`ケースが当たらないファイル: ${uncovered.length} 件（観点から直接見る）`)
+  }
+
+  // 3. Inspect → Verify: pipeline。束の検査が終わりしだい、その束の候補を 1 件ずつ並行して検証する。
+  //    束ごとの枠（quota）の中は重大度の高い候補から検証し、超えた候補は後に回す（黙って落とさない）。
+  phase('Inspect')
+  let verifyUsed = 0
+  const deferred = []
+  const perBatch = await pipeline(
+    batches,
+    (batch) => {
+      const targets = batch.map((f) => ({ file: f, cases: casesFor(f) }))
+      const usedCases = uniq(targets.flatMap((t) => t.cases.map((c) => c.id)))
+      return agent(
+        [
+          `次の ${batch.length} 件のコードを精読し、ケースを当てて不具合の候補を出せ。results にはファイルごとに 1 件ずつ返す（候補が無ければ candidates は空配列）。`,
+          '',
+          scopeLine,
+          '',
+          '対象のファイルと、当てるケースの id:',
+          ...targets.map((t) => `- ${t.file}: ${t.cases.length ? t.cases.map((c) => c.id).join(', ') : '（ケースなし。観点から直接見る）'}`),
+          '',
+          ...(usedCases.length ? ['ケース（JSON）:', JSON.stringify(cases.filter((c) => usedCases.includes(c.id))), ''] : []),
+          '【観点】',
+          viewpoints,
+          '',
+          '【出し方】',
+          '- ケースごとに、そのケースが起きる入力・状態で、コードが正しく動くかを読む。呼び出し元・呼び出し先は Grep / Read でたどる',
+          '- dead（不要なコード）は、関数名・export 名・ファイル名で、リポジトリ全体を Grep し、参照が無いことを確かめてから挙げる。依存の定義は、1 件ずつ参照と突き合わせる',
+          '- comment（コメントと実装の食い違い）は、コメント・docstring が書く挙動（回数・上限・既定値・戻り値・例外など）を、実装の実際の挙動と比べて挙げる。コメントとほかの文書の食い違いは挙げない',
+          '- layout（レイアウト耐性）は、読めるか・操作できるかに限る。色・余白・書体だけのずれは挙げない',
+          '- delivery（反映経路と環境の差）は、CI/CD の設定（.github/workflows/ など）と手順書を読み、対象のファイルがどう反映されるかを確かめてから挙げる',
+          '- pair（対になる部品の食い違い）は、対になる相手（PC と SP・作成と編集など）を Glob / Grep で探し、両方を読んでから挙げる。相手が範囲の外でも読んでよい',
+          '- severity には、見込みの重大度を書く。検証の枠を超えるとき、重い順に検証するため',
+          '- basis と source を必ず書く。文書に無い一般的な考慮（basis=general）は、その技術の公式の推奨か広く知られた慣行に基づかせ、source に書く。condition と effect には、その操作・入力・データの量のとき、利用者・運用者・サーバーに何が起きるかを書く',
+          '- リポジトリの決まり（.claude/rules/・docs/strategies/・ADR）が意図して選んだ作りは挙げない',
+          '- 疑いが強ければ、確証が無くても挙げてよい（後段で 1 件ずつ検証する）。具体的な場面を示せない「〜すべき」だけの指摘と、命名・書き方の好みでは挙げない',
+          '- line・condition・effect・evidence は、後段が同じ箇所を開けるよう具体的に書く',
+          '- ファイルの修正はしない。コードやテストは実行しない',
+        ].join('\n'),
+        { label: `inspect:${batch[0]}${batch.length > 1 ? ` +${batch.length - 1}` : ''}`, phase: 'Inspect', schema: INSPECT_SCHEMA, ...MODELS.inspect }
+      )
+    },
+    async (inspected, batch) => {
+      if (!inspected) return null
+      // 頼んでいないファイルの結果は捨て、同じファイルの結果は 1 件にする
+      const byFile = new Map()
+      for (const r of inspected.results || []) {
+        if (batch.includes(r.file) && !byFile.has(r.file)) byFile.set(r.file, r)
+      }
+      const results = [...byFile.values()]
+      const candidates = bySeverity(
+        results.flatMap((r) => (r.candidates || []).map((c) => ({ ...c, file: r.file })).filter(isCandidate).map(normalizeCandidate))
+      )
+      const toVerify = candidates.slice(0, quota)
+      deferred.push(...candidates.slice(quota))
+      verifyUsed += toVerify.length
+      const r = await verifyAll(toVerify)
+      return { results, candidates: candidates.length, verdicts: r.done, failed: r.failed }
+    }
+  )
+
+  const finished = perBatch.filter(Boolean)
+  const inspectedFiles = new Set(finished.flatMap((b) => b.results.map((r) => r.file)))
+  // 検査できなかったファイルは、件数だけでなくパスも出す。そのパスだけを範囲にして再実行できるようにするため
+  notInspectedFiles = codeFiles.filter((f) => !inspectedFiles.has(f))
+  candidateCount = finished.reduce((n, b) => n + b.candidates, 0)
+  verdictsAll.push(...finished.flatMap((b) => b.verdicts))
+  failedCandidates.push(...finished.flatMap((b) => b.failed))
+
+  // 余った枠を、束の枠を超えた候補へ重大度の順に配る
+  const room = Math.max(0, verifyBudget - verifyUsed)
+  const rest = bySeverity(deferred)
+  if (rest.length > 0 && room > 0) {
+    log(`束の枠を超えた候補 ${rest.length} 件のうち ${Math.min(room, rest.length)} 件を、余った枠で重大度の順に検証する`)
+    const late = await verifyAll(rest.slice(0, room))
+    verdictsAll.push(...late.done)
+    failedCandidates.push(...late.failed)
+  }
+  // 検証しなかった候補は、後から --verify で検証できるよう、当てたケースの文と一緒に残す
+  unverifiedList = rest.slice(room).map((c) => {
+    const hit = cases.find((x) => x.id === c.caseId)
+    return hit ? { ...c, caseText: hit.case } : c
+  })
+}
+
 // 確定指摘に F1, F2… の id を振る。レポートの見出しと、スキルがブラウザで確かめた結果を書き足すときの目印にするため
-const confirmed = allVerdicts.filter((v) => v.isReal).map((v, i) => ({ id: `F${i + 1}`, ...v }))
-const dropped = allVerdicts.length - confirmed.length
+const confirmed = verdictsAll.filter((v) => v.isReal).map((v, i) => ({ id: `F${i + 1}`, ...v }))
+const dropped = verdictsAll.length - confirmed.length
 const needsCheck = confirmed.filter((v) => v.needsCheck).length
-const failedCount = finished.reduce((n, b) => n + b.failed, 0)
-const failedFiles = uniq(finished.flatMap((b) => b.failedFiles))
+const notInspected = notInspectedFiles.length
+const unverified = unverifiedList.length
+const failedCount = failedCandidates.length
+const failedFiles = uniq(failedCandidates.map((c) => c.file))
+// --verify で、形が合わない・読み出せなかった候補
+const skipped = verifyMode ? Math.max(0, verifyInput.total - verifyInput.candidates.length) : 0
 if (notInspected > 0) {
   log(`検査できなかったファイル: ${notInspected} 件（エージェントの失敗・スキップ・結果の欠け）: ${notInspectedFiles.join(', ')}`)
 }
 if (unverified > 0) {
-  log(`エージェント数の上限のため、${unverified} 件の候補を検証していない（レポートに件数を書く）。対象を分けて呼び直す`)
+  log(`検証の枠を超えたため、${unverified} 件の候補を検証していない（_unverified.json に残す）`)
 }
+if (skipped > 0) log(`形が合わない・読み出せなかった候補: ${skipped} 件（検証していない）`)
 if (failedCount > 0) {
   log(`検証の段が止まり、検証できなかった候補: ${failedCount} 件（レポートに件数とファイルを書く）: ${failedFiles.join(', ')}`)
 }
@@ -585,79 +776,179 @@ log(`候補 ${candidateCount} 件 / 確定 ${confirmed.length} 件（要確認 $
 //    workflow スクリプト内では時刻取得が禁止（Date.now/new Date は throw）のため、
 //    ブランチ名とタイムスタンプの算出・パス組み立てはエージェントに Bash で行わせる。
 //    ブランチ名の / を - に置換する規約は aidd の README.md の「ブランチ名の / は - に置き換える」。
+//    書き出し先を決め、検証しなかった候補の JSON、レポートの順に書く。レポートの注記に、JSON を書けたかを反映するため。
 //    検出のみ。問題の自動修正はしない。
 phase('Report')
-const entryNames = (map.entrypoints || []).map((e) => `${e.name}（${e.kind}・${e.file}）`)
-const moduleNames = (map.modules || []).map((m) => m.name)
-const report = await agent(
+const paths = await agent(
   [
-    '次の確定済み指摘を Markdown レポートに整形し、所定のファイルへ書け。',
-    '',
-    '【書き出し先の決定】',
+    'code-audit のレポートの書き出し先を決めよ。ファイルは書かない（ディレクトリだけ作る）。',
     '- Bash で現在ブランチ名を取得する: git rev-parse --abbrev-ref HEAD',
     '- Bash でタイムスタンプを取得する（時分秒）: date +%Y%m%d_%H%M%S',
-    '- パスは tmp/<branch>/code-audit_<timestamp>.md とする。ブランチ名に / が含まれる場合は - に置換する。',
+    '- base は tmp/<branch>/code-audit_<timestamp> とする。ブランチ名に / が含まれる場合は - に置換する。',
     '- mkdir -p tmp/<branch> でディレクトリを作成する。',
-    '- 同じ名前のファイルがあれば、上書きせず、名前の末尾に _2 を付けて新しく作る。',
-    '- 書き込んだ相対パスを path として返す。',
-    '',
-    `- 検査したコードのファイル数: ${codeFiles.length - notInspected}（範囲のコード ${codeFiles.length} 件）`,
-    `- 意図した振る舞いとして読んだ文書: 範囲の文書 ${docFiles.length} 件と、地図の段が読んだ ${(map.intentSources || []).length} 件`,
-    `- システムの要約: ${map.summary || '（なし）'}`,
-    `- 使っている技術: ${(map.stack || []).length ? map.stack.join('、') : '見つからなかった'}`,
-    `- 構成の文書との対応: ${map.architecture || '（なし）'}`,
-    `- 入口: ${entryNames.length ? entryNames.join('、') : '見つからなかった'}`,
-    `- 主なモジュール: ${moduleNames.length ? moduleNames.join('、') : '見つからなかった'}`,
-    `- 洗い出したケース: ${cases.length} 件（機能 ${features.length} 件。${Object.entries(VIEWPOINTS).map(([k, n]) => `${n} ${cases.filter((c) => c.viewpoint === k).length}`).join('・')}）`,
-    `- ケースが当たらなかったファイル数: ${uncovered.length}`,
-    `- 範囲: ${scopeNote.range}`,
-    `- 範囲の外で見ていないもの: ${scopeNote.unseen || 'なし'}`,
-    `- モデルと effort（段ごとに固定）: ${MODELS_NOTE}`,
-    `- 候補数: ${candidateCount}`,
-    `- 検証で落とした候補数: ${dropped}`,
-    `- 確定指摘数: ${confirmed.length}（うち要確認 ${needsCheck}）`,
-    `- 検証していない候補数（エージェント数の上限のため）: ${unverified}`,
-    `- 検証できなかった候補数（検証の段が止まったため）: ${failedCount}`,
-    `- 検証できなかった候補のファイル: ${failedFiles.length ? failedFiles.join('、') : 'なし'}`,
-    `- 検査できなかったファイル: ${notInspectedFiles.length ? notInspectedFiles.join('、') : 'なし'}`,
-    '',
-    `確定指摘（JSON）。viewpoint は ${VIEWPOINT_LEGEND}。basis は spec=仕様、general=一般的な考慮。needsCheck=true は「要確認」:`,
-    JSON.stringify(confirmed),
-    '',
-    '【レポート本文の要件】',
-    '- 先頭に「# code-audit 実行結果」の H1 を置く。',
-    `- その直下に、次の冒頭の文をそのまま書く: 「本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、${codeFiles.length} 件のコードに問題が無いかチェックし結果をレポートしたものです。」`,
-    '- 冒頭の文の直後に、引用（>）の注記を書く（何を見て何を見ていないかを明示する）。',
-    '  - 「システムの地図：…」（上のシステムの要約・使っている技術・入口・主なモジュールを短くまとめる。構成の文書との対応も 1 文で添える）',
-    '  - 「洗い出したケース：…件」（観点ごとの内訳も書く。ケースが当たらなかったファイルが 0 でなければ、その件数も添える）',
-    '  - 「候補：…件。検証で落とした候補：…件」',
-    '  - 「範囲：…」（上の「範囲」をそのまま書く）',
-    '  - 「見ていないもの：…」（上の「範囲の外で見ていないもの」が「なし」なら、この行は書かない。見つからないだけで、無いとは限らないと添える）',
-    '  - 「文書：…」（上の「意図した振る舞いとして読んだ文書」をそのまま書き、文書は検査していないと添える）',
-    '  - 「モデルと effort：…」（上の「モデルと effort」をそのまま書く。段ごとに固定していることも添える）',
-    '  - 「検証していない候補：…件。対象を分けて再実行する」（0 なら、この行は書かない）',
-    '  - 「途中で止まった段：検証できなかった候補 …件・検査できなかったファイル …件。再実行する」（両方 0 なら、この行は書かない。0 の項目は省く）',
-    '  - 「検査できなかったファイル：…」「検証できなかった候補のファイル：…」（上の同じ名前の項目のパスを、省かずにすべてコードスパンで並べる。「なし」なら、その行は書かない）',
-    '  - 「扱わないもの：脆弱性は claude-security、設計思想・規約への適合は harness-audit、リンク切れ・書式は Lint の担当。ブラウザごとの差（Safari 固有の表示など）は、Chrome を前提にするため対象外。コードやテストは実行していない」',
-    '- 注記の後に、次の見出しをこの順で置く: 「## high」「## medium」「## low」「## 推奨アクション」。severity ごとに指摘を分ける。',
-    '- 各指摘の先頭に id（F1 など）を書く。スキルが後からブラウザでの確認の結果を書き足す目印になるため、id は変えない。',
-    '- 各指摘は「問題（problem）/ 起きる条件（condition。入力と状態）/ 根拠（file:line と、たどった経路 path。basis の日本語名と source）/ 直し方（fix）」を含め、観点の分類を日本語名で添える。needsCheck=true の指摘は、先頭に「要確認」と書き、動的な呼び出しで使われうるため参照を人が確かめると添える。',
-    '- 指摘が無い見出しには「なし」と 1 行書く。確定指摘が 0 件なら、4 つの見出しとも「なし」にする。',
-    '- 推奨アクションは、直す順に番号を付けて 1 行ずつ書く。最大 5 件。high の指摘から先に並べ、対象ファイルと、何を直すかを書く。同じ原因の指摘は 1 項目にまとめる。要確認の指摘は「参照を確かめてから消す」と書く。',
-    '- 要約・総合評価・判定は書かない。',
-    '- markdown 規約（見出し前後の空行・コードブロックの言語指定など）に従う。',
-    '',
-    '【禁止】',
-    '- ファイルの修正は行わない。レポート出力のみに留める。',
-    '- 監査対象ファイルへの Write / Edit をしない。',
+    '- <base>.md か <base>_unverified.json が既にあれば、上書きしないよう、base の末尾に _2 を付ける。',
+    '- base（拡張子なし）を返す。',
   ].join('\n'),
-  { label: 'report', phase: 'Report', schema: REPORT_SCHEMA, ...MODELS.report }
+  { label: 'report-path', phase: 'Report', schema: PATHS_SCHEMA, ...MODELS.report }
 )
+const base = paths && paths.base ? paths.base.replace(/\.md$/, '') : null
+
+// 検証していない候補と、検証の段が止まった候補を、後から --verify で読める JSON に残す。
+// 1 回の書き込みが長くならないよう、UNVERIFIED_PER_AGENT 件ずつの断片を、1 体が 1 つずつ順に書き足す。最後の 1 体が読み戻して件数を確かめる
+const leftovers = bySeverity([...unverifiedList, ...failedCandidates])
+// 上限を超える agent() は例外になり、レポートも書けなくなるため、残りの体数（レポート 1 体と余り 5 を除く）の分だけ書く
+const agentsLeft = Math.max(0, AGENT_LIMIT - (planned - 1) - verdictsAll.length - failedCandidates.length - 1 - 5)
+const pieces = Math.min(Math.ceil(leftovers.length / UNVERIFIED_PER_AGENT), agentsLeft)
+// 重大度の高い順に並んでいるため、書けない分は低いものから外れる
+const kept = leftovers.slice(0, pieces * UNVERIFIED_PER_AGENT)
+const unsaved = leftovers.length - kept.length
+const unverifiedPath = base && pieces > 0 ? `${base}_unverified.json` : null
+async function writeUnverified() {
+  const items = kept.map((c) => JSON.stringify(normalizeCandidate(c)))
+  // 1 行目に件数を置く。/aidd:code-audit --verify が、全体を読まずに見込みを出せるようにするため
+  const counts = { total: kept.length, ...Object.fromEntries(SEVERITIES.map((s) => [s, kept.filter((c) => c.severity === s).length])) }
+  const context = {
+    range: scopeNote.range,
+    unseen: scopeNote.unseen,
+    summary: verifyMode ? str(verifyInput.context.summary) : str(map.summary),
+  }
+  for (let i = 0; i < pieces; i++) {
+    const head = i === 0 ? `{"version":1,"counts":${JSON.stringify(counts)},"context":${JSON.stringify(context)},"candidates":[\n` : ''
+    const body = items.slice(i * UNVERIFIED_PER_AGENT, (i + 1) * UNVERIFIED_PER_AGENT).join(',\n')
+    const written = await agent(
+      [
+        `下の断片を ${unverifiedPath} へ書け。断片の中身は 1 文字も変えず、前後にほかの文字を足さない。書けたら、書き込んだパスを path として返す。`,
+        i === 0
+          ? '- Write で書く。同じ名前のファイルがあれば、先に Read（limit は 1）してから書き直す。'
+          : "- Bash の `cat >> <パス> <<'__CODE_AUDIT_JSON__'` のヒアドキュメントで末尾に足す（区切りの行は __CODE_AUDIT_JSON__）。",
+        ...(i === pieces - 1
+          ? [
+              `- 書いた後に読み戻して確かめる: node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).candidates.length)" <パス> の出力が ${items.length} であること。node が無ければ、Read で読んで candidates の件数を数える。`,
+              '- JSON として読めない・件数が違うときは、path を空文字で返す。',
+            ]
+          : []),
+        '- ほかのファイルへの Write / Edit をしない。',
+        '',
+        '--- 断片 ---',
+        head + body + (i === pieces - 1 ? '\n]}' : ','),
+      ].join('\n'),
+      { label: `report-unverified:${i + 1}/${pieces}`, phase: 'Report', schema: WRITTEN_SCHEMA, ...MODELS.report }
+    )
+    if (!written || !written.path) return false
+  }
+  return true
+}
+// 失敗したら、体数に余りがあれば、最初の断片から 1 回だけ書き直す。agent() が例外を投げても、レポートは書けるようにする
+const tryWrite = () => writeUnverified().catch(() => false)
+const unverifiedWritten = unverifiedPath ? (await tryWrite()) || (pieces * 2 <= agentsLeft && (await tryWrite())) : false
+if (leftovers.length > 0 && !unverifiedWritten) log('検証しなかった候補の JSON を書けなかった。候補の中身は残っていない')
+if (unsaved > 0) log(`エージェント数の上限のため、${unsaved} 件の候補は JSON に残せない`)
+
+// 注記の「検証できていない項目」と「次に実行するとき」は、決まった文のため、ここで組み立ててそのまま書かせる
+const code = (s) => `\`${s}\``
+const unchecked = [
+  ...(unverified ? [`- 検証していない候補：${unverified} 件（検証の枠を超えたため）`] : []),
+  ...(notInspected ? [`- 検査できなかったファイル：${notInspectedFiles.map(code).join('、')}`] : []),
+  ...(failedCount ? [`- 検証の段が止まり、検証できなかった候補：${failedCount} 件（${failedFiles.map(code).join('、')}）`] : []),
+  ...(skipped ? [`- JSON の形が合わないか読み出せず、検証しなかった候補：${skipped} 件`] : []),
+  ...(unverifiedWritten ? [`- 検証していない・できなかった候補の一覧：${code(unverifiedPath)}`] : []),
+  ...(leftovers.length && !unverifiedWritten ? ['- 検証していない・できなかった候補の一覧のファイルは書けなかった'] : []),
+  ...(unverifiedWritten && unsaved ? [`- 上のうち ${unsaved} 件は、エージェント数の上限のため、一覧に残せなかった（重大度の低いものから外した）`] : []),
+]
+// 一覧に残せた候補のファイルは --verify で足りる。残せなかったときは、ファイルを監査し直す
+const rerunFiles = uniq([...notInspectedFiles, ...(unverifiedWritten ? [] : failedFiles)])
+const nextSteps = [
+  ...(unverifiedWritten ? [`- 一覧の候補だけを検証する：${code(`/aidd:code-audit --verify ${unverifiedPath}`)}`] : []),
+  ...(unverified && !unverifiedWritten ? ['- 検証していない候補は残せなかったため、対象を分けて呼び直す（例：ディレクトリごと）'] : []),
+  ...(rerunFiles.length ? [`- 検査・検証できなかったファイルをやり直す：${code(`/aidd:code-audit ${rerunFiles.map((f) => (/\s/.test(f) ? `"${f}"` : f)).join(' ')}`)}`] : []),
+]
+const gapNotes = unchecked.length
+  ? [
+      '検証できていない項目（この一覧は、不具合が無い証拠にならない）：',
+      '',
+      ...unchecked,
+      ...(nextSteps.length ? ['', '次に実行するとき：', '', ...nextSteps] : []),
+    ]
+  : []
+
+const intro = verifyMode
+  ? `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、前回検証しなかった ${candidateCount} 件の候補を対象に検証し結果をレポートしたものです。`
+  : `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、${codeFiles.length} 件のコードに問題が無いかチェックし結果をレポートしたものです。`
+// レポートの材料のうち、--verify と通常の監査で違うもの
+const sourceLines = verifyMode
+  ? [
+      `- 検証した対象: 前回検証しなかった候補 ${candidateCount} 件（${verifySource}）`,
+      `- システムの要約: ${verifyInput.context.summary || '（なし）'}`,
+    ]
+  : [
+      `- 検査したコードのファイル数: ${codeFiles.length - notInspected}（範囲のコード ${codeFiles.length} 件）`,
+      `- 意図した振る舞いとして読んだ文書: 範囲の文書 ${docFiles.length} 件と、地図の段が読んだ ${(map.intentSources || []).length} 件`,
+      `- システムの要約: ${map.summary || '（なし）'}`,
+      `- 使っている技術: ${(map.stack || []).length ? map.stack.join('、') : '見つからなかった'}`,
+      `- 構成の文書との対応: ${map.architecture || '（なし）'}`,
+      `- 入口: ${(map.entrypoints || []).map((e) => `${e.name}（${e.kind}・${e.file}）`).join('、') || '見つからなかった'}`,
+      `- 主なモジュール: ${(map.modules || []).map((m) => m.name).join('、') || '見つからなかった'}`,
+      `- 洗い出したケース: ${cases.length} 件（機能 ${features.length} 件。${Object.entries(VIEWPOINTS).map(([k, n]) => `${n} ${cases.filter((c) => c.viewpoint === k).length}`).join('・')}）`,
+      `- ケースが当たらなかったファイル数: ${uncovered.length}`,
+    ]
+
+const report = base
+  ? await agent(
+      [
+        `次の確定済み指摘を Markdown レポートに整形し、${base}.md に書け。書き込んだパスを path として返す。`,
+        '',
+        ...sourceLines,
+        `- 範囲: ${scopeNote.range}`,
+        `- 範囲の外で見ていないもの: ${scopeNote.unseen || 'なし'}`,
+        `- モデルと effort（段ごとに固定）: ${MODELS_NOTE}`,
+        `- 候補数: ${candidateCount}`,
+        `- 検証で落とした候補数: ${dropped}`,
+        `- 確定指摘数: ${confirmed.length}（うち要確認 ${needsCheck}）`,
+        '',
+        `確定指摘（JSON）。viewpoint は ${VIEWPOINT_LEGEND}。basis は spec=仕様、general=一般的な考慮。needsCheck=true は「要確認」:`,
+        JSON.stringify(confirmed),
+        '',
+        '【レポート本文の要件】',
+        '- 先頭に「# code-audit 実行結果」の H1 を置く。',
+        `- その直下に、次の冒頭の文をそのまま書く: 「${intro}」`,
+        '- 冒頭の文の直後に、引用（>）の注記を書く（何を見て何を見ていないかを明示する）。',
+        ...(verifyMode
+          ? ['  - 「検証した対象：…」（上の「検証した対象」をそのまま書き、システムの要約を 1 文で添える）']
+          : [
+              '  - 「システムの地図：…」（上のシステムの要約・使っている技術・入口・主なモジュールを短くまとめる。構成の文書との対応も 1 文で添える）',
+              '  - 「洗い出したケース：…件」（観点ごとの内訳も書く。ケースが当たらなかったファイルが 0 でなければ、その件数も添える）',
+            ]),
+        '  - 「候補：…件。検証で落とした候補：…件」',
+        '  - 「範囲：…」（上の「範囲」をそのまま書く）',
+        '  - 「見ていないもの：…」（上の「範囲の外で見ていないもの」が「なし」なら、この行は書かない。見つからないだけで、無いとは限らないと添える）',
+        ...(verifyMode ? [] : ['  - 「文書：…」（上の「意図した振る舞いとして読んだ文書」をそのまま書き、文書は検査していないと添える）']),
+        '  - 「モデルと effort：…」（上の「モデルと effort」をそのまま書く。段ごとに固定していることも添える）',
+        ...(gapNotes.length
+          ? ['  - 次の行を、文と順番を変えずに、引用の中へそのまま書く（空の行は「>」だけの行にする）:', ...gapNotes.map((l) => `    ${l}`)]
+          : []),
+        '  - 「扱わないもの：脆弱性は claude-security、設計思想・規約への適合は harness-audit、リンク切れ・書式は Lint の担当。ブラウザごとの差（Safari 固有の表示など）は、Chrome を前提にするため対象外。コードやテストは実行していない」',
+        '- 注記の後に、次の見出しをこの順で置く: 「## high」「## medium」「## low」「## 推奨アクション」。severity ごとに指摘を分ける。',
+        '- 各指摘の先頭に id（F1 など）を書く。スキルが後からブラウザでの確認の結果を書き足す目印になるため、id は変えない。',
+        '- 各指摘は「問題（problem）/ 起きる条件（condition。入力と状態）/ 根拠（file:line と、たどった経路 path。basis の日本語名と source）/ 直し方（fix）」を含め、観点の分類を日本語名で添える。needsCheck=true の指摘は、先頭に「要確認」と書き、動的な呼び出しで使われうるため参照を人が確かめると添える。',
+        '- 指摘が無い見出しには「なし」と 1 行書く。確定指摘が 0 件なら、4 つの見出しとも「なし」にする。',
+        '- 推奨アクションは、直す順に番号を付けて 1 行ずつ書く。最大 5 件。high の指摘から先に並べ、対象ファイルと、何を直すかを書く。同じ原因の指摘は 1 項目にまとめる。要確認の指摘は「参照を確かめてから消す」と書く。',
+        '- 要約・総合評価・判定は書かない。',
+        '- markdown 規約（見出し前後の空行・コードブロックの言語指定など）に従う。',
+        '',
+        '【禁止】',
+        '- ファイルの修正は行わない。レポート出力のみに留める。',
+        '- 監査対象ファイルへの Write / Edit をしない。',
+      ].join('\n'),
+      { label: 'report', phase: 'Report', schema: WRITTEN_SCHEMA, ...MODELS.report }
+    )
+  : null
 
 // レポートの段が止まっても、件数は呼び出し元に返す
-if (!report) log('レポートを書けなかった（エージェントの失敗・スキップ）。件数は戻り値で確かめる')
+if (!report || !report.path) log('レポートを書けなかった（エージェントの失敗・スキップ）。件数は戻り値で確かめる')
 return {
-  file: report ? report.path : null,
+  file: report && report.path ? report.path : null,
+  unverifiedFile: unverifiedWritten ? unverifiedPath : null,
+  mode: verifyMode ? 'verify' : 'audit',
   models: MODELS_NOTE,
   scope: scope ? scope.kind : null,
   files: codeFiles.length,
@@ -671,6 +962,8 @@ return {
   confirmed: confirmed.length,
   needsCheck,
   unverified,
+  skipped,
+  unsaved,
   failed: failedCount,
   failedFiles,
   notInspected,
@@ -679,5 +972,5 @@ return {
   browserChecks: confirmed
     .filter((v) => v.browser && v.browser.possible)
     .map((v) => ({ id: v.id, severity: v.severity, file: v.file, line: v.line, problem: v.problem, ...v.browser })),
-  pages: (map.entrypoints || []).filter((e) => e.urlPath).map((e) => ({ name: e.name, kind: e.kind, urlPath: e.urlPath, file: e.file })),
+  pages: ((map && map.entrypoints) || []).filter((e) => e.urlPath).map((e) => ({ name: e.name, kind: e.kind, urlPath: e.urlPath, file: e.file })),
 }
