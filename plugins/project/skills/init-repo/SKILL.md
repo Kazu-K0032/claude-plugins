@@ -10,7 +10,7 @@ argument-hint: "[--needed-only（任意。省略時はテンプレート全体�
 
 同梱テンプレート（`${CLAUDE_PLUGIN_ROOT}/skills/init-repo/files/`）を実行中のリポジトリのルートへコピーし、エディタ設定・Lint と整形のツール・スペルチェックの除外語をプロジェクトに合わせる。**既存ファイルは承認なしに上書きしない**。
 
-- 外へ書き込むもの：リポジトリのルートへのテンプレートのコピーと、承認を得たマージ・追記（`CLAUDE.md`・`README.md`・`.gitignore`・`.gitattributes`・`.vscode/`・`cspell.json`・`lefthook.yml` など）。承認を得て前の版の残り物を外す書き込み（`.claude/settings.json`・`docs/README.md`・`CLAUDE.md`。ファイルの削除は人）。手順 2 の答えに合わせたコピー後の書き換え（入れない `docs/` のフォルダの参照・`test-strategy.md` の表）。Claude が入れると選ばれたときは、ツールの導入（`package.json`・`node_modules`、または OS のパッケージ管理）
+- 外へ書き込むもの：リポジトリのルートへのテンプレートのコピーと、承認を得たマージ・追記（`CLAUDE.md`・`README.md`・`.gitignore`・`.gitattributes`・`.vscode/`・`cspell.json`・`lefthook.yml` など）。承認を得て前の版の残り物を外す書き込み（`.claude/settings.json`・`docs/README.md`・`CLAUDE.md`。ファイルの削除は人）。手順 2 の答えに合わせたコピー後の書き換え（`docs/` の参照・`test-strategy.md`・`pr-checks.yml`・`github-actions.md`）。Claude が入れると選ばれたときは、ツールの導入（`package.json`・`node_modules`、または OS のパッケージ管理）
 - 人がすること：導入計画と書き込みの承認、`DIFF` の扱いの選択、ツールを自分で入れるかの選択、コミット、導入後の作業（手順 6）。フックは `jq` を使い、無いとガードは止める側に倒れる（`README.md` の「前提と制約」）。編集後の Lint・整形は lefthook で動かし（最低の版は `README.md` の「前提と制約」）、無いとフックは何もしない
 
 ## 参照ファイル
@@ -57,12 +57,12 @@ argument-hint: "[--needed-only（任意。省略時はテンプレート全体�
 - `CLAUDE.md` / `README.md` が既にあれば、ほぼ確実に `DIFF` になる。**テンプレートで上書きすると既存の記述が失われる**ことを明示してから承認を求める
 - `NEW` でも入れないもの（ほかの commitlint の設定・lefthook の別名の設定があるとき）を、`template-inventory.md` の「NEW でも入れないもの」で決める
 - 手順 1 で見つけた前の版の残り物を、外す案と一緒に示す。`--keep-existing` や範囲の指定があっても示す
-- `setup-questions.md` に従い、想定する環境・入れる `docs/` のフォルダ・テスト戦略・パッケージマネージャー・ドラフトでの検査を聞く
+- `setup-questions.md` の問い（環境・`docs/` のフォルダ・テスト戦略・パッケージマネージャー・ドラフトでの検査）を聞く
 - lefthook と入れ方（`tooling.md` の「ツールを入れる」）を示し、「自分で入れる / Claude が入れる」を選んでもらう。手順 5 で決めるツールにも、同じ選択を当てる
 
 ### 3. コピーする
 
-`install-flow.md` の「コピーする」に従う。範囲を絞った場合・手順 2 で入れないものを決めた場合・利用者が一部だけを希望した場合は、`--only` に `NEW` のファイルだけを並べる。`DIFF` のファイルは手順 4 で扱う。雛形だけ・フォルダごとに外したときの後始末は、`template-inventory.md` の「依存関係」に従う。手順 2 で選んだテスト戦略・ドラフトでの検査は、`setup-questions.md` に従って当てる。
+`install-flow.md` の「コピーする」に従う。範囲を絞った場合・手順 2 で入れないものを決めた場合・利用者が一部だけを希望した場合は、`--only` に `NEW` のファイルだけを並べる。`DIFF` のファイルは手順 4 で扱う。雛形だけ・フォルダごとに外したときの後始末は、`template-inventory.md` の「依存関係」に従う。手順 2 の答えは、`setup-questions.md` に従って当てる。
 
 ### 4. 衝突したファイルを片付ける
 
