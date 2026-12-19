@@ -60,7 +60,7 @@ bash <plugin>/scripts/install.sh --skill init-repo --apply  # 未存在のファ
 | `files/.github/dependabot.yml` | GitHub Actions の依存更新（月次・1 PR にまとめる・公開から 7 日たった版だけ） | そのまま使える |
 | `files/.github/labels.yml` | ラベル定義（`sync-labels.yml` が GitHub へ同期） | ラベルの追加・削除 |
 | `files/.github/workflows/label-pr-by-title.yml` | PR のタイトルの `【Bug】` などの分類（前の書式の `[Bug]` も）から、分類のラベルを付け直す（`pull_request` で動かし、fork の PR は飛ばす。分類で始まらないタイトルでは何もせず、無いラベルは作らない） | 分類やラベルの名前を変えたら、`case` と `managed` を合わせる |
-| `files/.github/workflows/pr-checks.yml` | PR 差分のシークレットスキャン（gitleaks）、リポジトリ全体のスペルチェック（cspell）、ワークフローの検査（zizmor と `check-workflows.sh`。`github-actions.md` の【必須】を確かめる） | `branches`（既定は `main`）を保護ブランチに合わせる |
+| `files/.github/workflows/pr-checks.yml` | PR 差分のシークレットスキャン（gitleaks）、リポジトリ全体のスペルチェック（cspell）、ワークフローの検査（zizmor と `check-workflows.sh`。`github-actions.md` の【必須】を確かめる）。導入時に、ドラフトの PR で検査を動かすかを聞き、動かさないなら `types` と各ジョブの `if` を書き換える（[setup-questions.md](setup-questions.md)） | `branches`（既定は `main`）を保護ブランチに合わせる。既存の `pr-checks.yml` は書き換えないため、ドラフトでの動かし方を変えるときは、`setup-questions.md` の書き換えを手で当てる |
 | `files/.github/scripts/check-workflows.sh` | ワークフローのトップレベルの `permissions: {}` と、全ジョブの `timeout-minutes` を確かめる（zizmor が見ない【必須】。`pr-checks.yml` が呼ぶ） | そのまま使える |
 | `files/.github/workflows/sync-labels.yml` | `labels.yml` を GitHub のラベルへ同期（`labels.yml` に無いラベルは消さない） | 消したいときは、`labels.yml` をそろえてから `skip-delete` を `false` にする |
 | `files/.vscode/extensions.json` | VS Code の推奨拡張機能（markdownlint・スペルチェック・GitHub Actions・YAML） | 技術スタックに合わせて追加する（Skill が提案する） |
