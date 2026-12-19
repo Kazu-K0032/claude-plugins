@@ -96,6 +96,6 @@ PC の通知は、Windows と WSL ではトースト、macOS では `osascript`�
 - `~/.claude/notify/ntfy-url` を Read しない。環境変数 `NTFY_TOPIC_URL` の値も表示しない。送り先は、知る人なら誰でも読み書きできるため
 - 送り先を会話で聞いたり、代わりに書き込んだりしない
 - ファイルやフォルダを削除しない
-- プロジェクトの `.claude/settings.json`・`.claude/settings.local.json` には書き込まない。読むのは、手順 1 で `hooks` を調べるときだけ。このスキルはユーザースコープ専用で、リポジトリ側のフックはチームで共有している場合があるため
+- プロジェクトの `.claude/settings.json`・`.claude/settings.local.json` には書き込まない。読むのは、手順 1 で `hooks` を調べるときと、`control.md` で止まっている環境変数の出どころを `env` の欄から探すときだけ。このスキルはユーザースコープ専用で、リポジトリ側のフックはチームで共有している場合があるため
 
 $ARGUMENTS
