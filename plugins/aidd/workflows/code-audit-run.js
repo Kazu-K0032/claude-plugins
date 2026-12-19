@@ -7,10 +7,11 @@ export const meta = {
   // 範囲の絞り込み（差分・パス）はスキル側で済ませてあり、ここでは files をそのまま対象にする。
   // 文書（.md など）は検査せず、意図した振る舞いとして Map の段に渡す。
   // 実行前に件数と体数の見込みを示して利用者の確認を取るのはスキル側（workflow からは利用者に質問できない）。
-  // コードやテストは実行しない。出力は tmp/<branch>/code-audit_<timestamp>.md と、検証の枠を超えたときの同じ名前の _unverified.json のみ。修正は行わない。
+  // コードやテストは実行しない。出力は tmp/<branch>/code-audit_<timestamp>.md と、検証できていない候補があるときの同じ名前の _unverified.json
+  // （分けて書いたときは tmp/<branch>/work/code-audit/ の断片も残る）のみ。修正は行わない。
   name: 'code-audit-run',
   description:
-    'コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違い・レイアウト耐性・反映経路と環境の差・対になる部品の食い違い・入力の型の網羅の候補を束ごとに出し、1 件ずつ敵対的に検証して tmp/<branch>/code-audit_<timestamp>.md に書く。検証の枠を超えた候補は _unverified.json に残し、args の verify に渡すとその候補だけを検証する。範囲は全体・差分・パス（ディレクトリかファイル）。費用が大きいため直接は呼ばず、見込みを示して確認を取る /aidd:code-audit から呼ぶ（args で { files, viewpoints, scope, confirmed: true } を渡す）',
+    'コードからシステムの地図を作り、機能ごとにケースを洗い出して、バグ・考慮漏れ・仕様や構成との食い違い・不要なコード・非効率・設計の整理・コメントと実装の食い違い・レイアウト耐性・反映経路と環境の差・対になる部品の食い違い・入力の型の網羅の候補を束ごとに出し、1 件ずつ敵対的に検証して tmp/<branch>/code-audit_<timestamp>.md に書く。検証の枠を超えた候補と検証が止まった候補は _unverified.json に残し、args の verify に渡すとその候補だけを検証する。範囲は全体・差分・パス（ディレクトリかファイル）。費用が大きいため直接は呼ばず、見込みを示して確認を取る /aidd:code-audit から呼ぶ（args で { files, viewpoints, scope, confirmed: true } を渡す）',
   // phases の model は進み具合の表示に使う。下の MODELS とそろえる（meta は純粋なリテラルのため、定数を参照できない）
   phases: [
     { title: 'Map', detail: '入口・モジュールの境界・データの流れ・外部との入出力・状態・前提をまとめ、機能の一覧を作る', model: 'opus' },
@@ -455,23 +456,32 @@ async function loadFull(i) {
   const first = await loadChunk(i)
   if (full(first) || (first && !first.total)) return first
   const again = await loadChunk(i)
-  return full(again) ? again : first || again
+  if (full(again)) return again
+  const size = (r) => (r ? r.candidates.length : -1)
+  return size(again) > size(first) ? again : first
 }
+// 読み出しが止まったときは failed にする。候補が無いと伝えると、呼び直せば読める JSON を捨てられるため
 async function loadCandidates() {
-  if (!verifySource) return null
+  if (!verifySource) return { candidates: [] }
   const head = await loadFull(0)
-  if (!head || !head.total) return null
+  if (!head) return { failed: true }
+  if (!head.total) return { candidates: [] }
   const loaders = Math.ceil(head.total / UNVERIFIED_PER_AGENT)
   const tail = await parallel(Array.from({ length: loaders - 1 }, (_, i) => () => loadFull(i + 1)))
   const list = [head, ...tail].flatMap((r) => (r ? r.candidates : []))
-  return { total: head.total, context: head.context, candidates: list.filter(isCandidate).map(normalizeCandidate), loaders }
+  const candidates = list.filter(isCandidate).map(normalizeCandidate)
+  return { failed: list.length === 0, total: head.total, context: head.context, candidates, loaders }
 }
 
 let verifyInput = null
 if (verifyMode) {
   phase('Verify')
   verifyInput = await loadCandidates()
-  if (!verifyInput || verifyInput.candidates.length === 0) {
+  if (verifyInput.failed) {
+    log('--verify の JSON の読み出しが止まったため終了する。同じ指定で呼び直す')
+    return { file: null, files: 0, confirmed: 0, stopped: 'load-failed' }
+  }
+  if (verifyInput.candidates.length === 0) {
     log('--verify の JSON に、検証できる候補が無いため終了する。JSON のパスと中身を確かめる')
     return { file: null, files: 0, confirmed: 0, stopped: 'no-candidates' }
   }
@@ -741,10 +751,14 @@ if (verifyMode) {
     verdictsAll.push(...late.done)
     failedCandidates.push(...late.failed)
   }
-  // 検証しなかった候補は、後から --verify で検証できるよう、当てたケースの文と一緒に残す
-  unverifiedList = rest.slice(room).map((c) => {
+  // 検証しなかった候補と、検証が止まった候補は、後から --verify で検証できるよう、当てたケースの文と一緒に残す
+  const withCase = (c) => {
     const hit = cases.find((x) => x.id === c.caseId)
     return hit ? { ...c, caseText: hit.case } : c
+  }
+  unverifiedList = rest.slice(room).map(withCase)
+  failedCandidates.forEach((c, i) => {
+    failedCandidates[i] = withCase(c)
   })
 }
 
@@ -860,11 +874,15 @@ const unchecked = [
   ...(unverifiedWritten && unsaved ? [`- 上のうち ${unsaved} 件は、エージェント数の上限のため、一覧に残せなかった（重大度の低いものから外した）`] : []),
 ]
 // 一覧に残せた候補のファイルは --verify で足りる。残せなかったときは、ファイルを監査し直す
-const rerunFiles = uniq([...notInspectedFiles, ...(unverifiedWritten ? [] : failedFiles)])
+// --verify では、読み出せなかった候補と残せなかった候補は元の JSON にだけあるため、元の JSON での呼び直しを案内する
+const retrySource = verifyMode && (skipped > 0 || unsaved > 0 || (leftovers.length > 0 && !unverifiedWritten))
+const rerunFiles = uniq([...notInspectedFiles, ...(unverifiedWritten || verifyMode ? [] : failedFiles)])
+const quoted = (f) => (/\s/.test(f) ? `"${f}"` : f)
 const nextSteps = [
-  ...(unverifiedWritten ? [`- 一覧の候補だけを検証する：${code(`/aidd:code-audit --verify ${unverifiedPath}`)}`] : []),
-  ...(unverified && !unverifiedWritten ? ['- 検証していない候補は残せなかったため、対象を分けて呼び直す（例：ディレクトリごと）'] : []),
-  ...(rerunFiles.length ? [`- 検査・検証できなかったファイルをやり直す：${code(`/aidd:code-audit ${rerunFiles.map((f) => (/\s/.test(f) ? `"${f}"` : f)).join(' ')}`)}`] : []),
+  ...(unverifiedWritten ? [`- 一覧の候補だけを検証する：${code(`/aidd:code-audit --verify ${quoted(unverifiedPath)}`)}`] : []),
+  ...(retrySource ? [`- 読み出せなかった・残せなかった候補があるため、元の一覧でもう一度検証する：${code(`/aidd:code-audit --verify ${quoted(verifySource)}`)}`] : []),
+  ...(!verifyMode && unverified && !unverifiedWritten ? ['- 検証していない候補は残せなかったため、対象を分けて呼び直す（例：ディレクトリごと）'] : []),
+  ...(rerunFiles.length ? [`- 検査・検証できなかったファイルをやり直す：${code(`/aidd:code-audit ${rerunFiles.map(quoted).join(' ')}`)}`] : []),
 ]
 const gapNotes = unchecked.length
   ? [
@@ -876,7 +894,7 @@ const gapNotes = unchecked.length
   : []
 
 const intro = verifyMode
-  ? `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、前回検証しなかった ${candidateCount} 件の候補を対象に検証し結果をレポートしたものです。`
+  ? `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、前回検証しなかった ${candidateCount} 件の候補に問題が無いかチェックし結果をレポートしたものです。`
   : `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、${codeFiles.length} 件のコードに問題が無いかチェックし結果をレポートしたものです。`
 // レポートの材料のうち、--verify と通常の監査で違うもの
 const sourceLines = verifyMode
