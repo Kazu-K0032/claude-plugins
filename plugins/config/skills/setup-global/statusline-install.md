@@ -1,6 +1,18 @@
-# ステータスラインの配置と書き方（setup-global）
+# ステータスラインの判定・配置と書き方（setup-global）
 
-手順 4 で、`statusLine` を設定・置き換え・更新するときと、`~/.claude/settings.json` を新規作成するときに読む。プラグインは `statusLine` を設定できず、ユーザーの `settings.json` では場所を表す変数が展開されないため、同梱版を `~/.claude/` にコピーして使う。
+手順 2・3 で `statusLine` を判定するとき、手順 4 で `statusLine` を設定・置き換え・更新するときと、`~/.claude/settings.json` を新規作成するときに読む。プラグインは `statusLine` を設定できず、ユーザーの `settings.json` では場所を表す変数が展開されないため、同梱版を `~/.claude/` にコピーして使う。
+
+## `statusLine` の判定
+
+手順 2 で、`statusLine` のキーがあるときに、次で「同一」か「異なる」かを決める。
+
+| 状態 | 条件 |
+| --- | --- |
+| 同一 | `type` が `command` で、`command` が `~/.claude/statusline/statusline.js` を `node` で実行し、`refreshInterval` が 1〜179（秒）。`~` を展開した絶対パスやクォートの有無は同一とみなす。`padding` 等の他のキーは問わない |
+| 異なる（`refreshInterval` だけ） | `command` までは同一で、`refreshInterval` が無いか 180 以上 |
+| 異なる | 上記以外（自作スクリプト・別のコマンド） |
+
+`refreshInterval` は、推奨の 60 を足す（180 以上なら 60 に直す）案を示す。メイン会話が待っている間（Workflow が裏で動いている間など）も、`statusline.js` が `rate-limits.json` を書き直し、`aidd` の監査の監視が新しい使用率を読めるようにするため。監視は 3 分以上更新されていない値を古いとみなすため、3 分未満にする。据え置くと、監査の監視が値なしで動かないことがあると伝える。
 
 ## スクリプトを配置する
 
@@ -20,7 +32,8 @@ cp "<同梱の statusline.js のパス>" ~/.claude/statusline/statusline.js
 {
   "statusLine": {
     "type": "command",
-    "command": "node ~/.claude/statusline/statusline.js"
+    "command": "node ~/.claude/statusline/statusline.js",
+    "refreshInterval": 60
   },
   "language": "japanese"
 }
