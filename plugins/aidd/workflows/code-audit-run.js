@@ -7,6 +7,7 @@ export const meta = {
   // 範囲の絞り込み（差分・パス）はスキル側で済ませてあり、ここでは files をそのまま対象にする。
   // 文書（.md など）は検査せず、意図した振る舞いとして Map の段に渡す。
   // args.recheck（前回のレポートのパス）を渡すと、差分の点検に加えて、前回の確定指摘が直ったかを確かめる。
+  // そのときは、差分に検査するコードが無くても進める。文書の修正やファイルの削除だけで直すことがあるため。
   // 実行前に件数と体数の見込みを示して利用者の確認を取るのはスキル側（workflow からは利用者に質問できない）。
   // コードやテストは実行しない。出力は tmp/<branch>/code-audit_<timestamp>.md と、同じ名前の _groups.md（確定指摘があるときの原因の束）・
   // _unverified.json（検証できていない候補があるとき。分けて書いたときは tmp/<branch>/work/code-audit/ の断片も残る）のみ。修正は行わない。
@@ -87,7 +88,7 @@ const UNVERIFIED_RESERVE = 40
 // --- 前回の指摘の再点検（--recheck） ---
 // 前回の確定指摘は、この件数ずつ 1 体で確かめる
 const RECHECK_PER_AGENT = 10
-// 直っていない前回の指摘は、今回の指摘が同じファイルのこの行数以内にあれば、同じものとみなす
+// 直っていない前回の指摘は、同じ観点の今回の指摘が同じファイルのこの行数以内にあれば、同じものとみなす
 const NEAR_LINES = 5
 
 // 重大度。検証の枠を超えるときは、この順に検証する
@@ -302,7 +303,7 @@ const RECHECK_INDEX_SCHEMA = {
   additionalProperties: false,
   required: ['ids'],
   properties: {
-    ids: { type: 'array', items: { type: 'string' }, description: '確定指摘の番号（F1, F2…）のすべて。code-audit のレポートでない・読めないときは空配列' },
+    ids: { type: 'array', items: { type: 'string' }, description: '指摘の番号（F1, F2…と、ブラウザで見つけた B1, B2…）のすべて。code-audit のレポートでない・読めないときは空配列' },
   },
 }
 const RECHECK_SCHEMA = {
@@ -316,7 +317,7 @@ const RECHECK_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['id', 'status', 'severity', 'viewpoint', 'file', 'line', 'problem', 'fix', 'basis', 'source', 'where', 'evidence', 'reproTest'],
+        required: ['id', 'status', 'severity', 'viewpoint', 'file', 'line', 'problem', 'condition', 'needsCheck', 'fix', 'basis', 'source', 'where', 'evidence', 'reproTest'],
         properties: {
           id: { type: 'string' },
           status: { type: 'string', enum: ['fixed', 'remaining', 'unknown'], description: '直った / 直っていない / 確かめられない' },
@@ -325,6 +326,8 @@ const RECHECK_SCHEMA = {
           file: { type: 'string', description: 'レポートに書かれたファイル' },
           line: { type: 'string', description: 'レポートに書かれた行' },
           problem: { type: 'string', description: 'レポートに書かれた問題' },
+          condition: { type: 'string', description: 'レポートに書かれた起きる条件。無ければ空文字' },
+          needsCheck: { type: 'boolean', description: 'レポートで「要確認」と書かれた指摘なら true' },
           fix: { type: 'string', description: 'レポートに書かれた直し方' },
           basis: { type: 'string', enum: Object.keys(BASIS), description: 'レポートの根拠の種類。仕様は spec、一般的な考慮は general' },
           source: { type: 'string', description: 'レポートに書かれた根拠の出典（source）' },
@@ -563,11 +566,11 @@ if (!input || input.confirmed !== true) {
   log('利用者の確認を経ていないため終了する。/aidd:code-audit から呼ぶ（見込みを示して確認を取り、args に confirmed: true を渡す）')
   return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'not-confirmed' }
 }
-if (!verifyMode && entries.length === 0) {
+if (!verifyMode && !recheckMode && entries.length === 0) {
   log('対象のファイルが渡されていないため終了する。/aidd:code-audit から呼ぶ（args の files に対象のパスを渡す）')
   return { file: null, files: 0, confirmed: 0, stopped: 'no-files' }
 }
-if (!verifyMode && codeFiles.length === 0) {
+if (!verifyMode && !recheckMode && codeFiles.length === 0) {
   log(`範囲の ${entries.length} 件が全て文書で、検査するコードが無いため終了する。範囲を選び直す`)
   return { file: null, files: 0, docs: docFiles.length, confirmed: 0, stopped: 'no-code' }
 }
@@ -639,7 +642,7 @@ if (recheckMode) {
   const index = recheckSource
     ? await agent(
         [
-          `${recheckSource} は、前回の code-audit のレポートである。確定指摘の番号（指摘の先頭に付く F1 など）をすべて返せ。ファイルは書かない。`,
+          `${recheckSource} は、前回の code-audit のレポートである。指摘の番号（指摘の先頭に付く F1 など。ブラウザで見つけた指摘の B1 などを含む）をすべて返せ。ファイルは書かない。`,
           '- 「## high」「## medium」「## low」の下の指摘だけを数える。注記や「## 推奨アクション」に出る番号は数えない',
           '- Grep や Read で読む。長いときは、分けて最後まで読む',
           '- ファイルが無い・code-audit のレポートでないときは、ids を空配列にする',
@@ -651,14 +654,18 @@ if (recheckMode) {
     log('前回のレポートの読み出しが止まったため終了する。同じ指定で呼び直す')
     return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'recheck-load-failed' }
   }
-  prevIds = uniq((index.ids || []).map((id) => str(id).trim()).filter((id) => /^F\d+$/.test(id)))
+  prevIds = uniq((index.ids || []).map((id) => str(id).trim()).filter((id) => /^[FB]\d+$/.test(id)))
   if (prevIds.length === 0) {
     log('前回のレポートに、確かめる指摘が無いため終了する。レポートのパスを確かめる')
     return { file: null, files: codeFiles.length, confirmed: 0, stopped: 'recheck-no-findings' }
   }
 }
-const recheckChunks = []
-for (let i = 0; i < prevIds.length; i += RECHECK_PER_AGENT) recheckChunks.push(prevIds.slice(i, i + RECHECK_PER_AGENT))
+const chunksOf = (ids) => {
+  const out = []
+  for (let i = 0; i < ids.length; i += RECHECK_PER_AGENT) out.push(ids.slice(i, i + RECHECK_PER_AGENT))
+  return out
+}
+const recheckChunks = chunksOf(prevIds)
 
 const scopeNote = verifyMode
   ? { range: str(verifyInput.context.range) || '前回の実行の範囲（分からない）', unseen: str(verifyInput.context.unseen) }
@@ -666,9 +673,9 @@ const scopeNote = verifyMode
 
 const batches = verifyMode ? [] : makeBatches(codeEntries)
 // Map 1・Cases 1・Inspect が束の数・Group 1・Sweep が SWEEP.groups・Report が REPORT_AGENTS。
-// --recheck のときは、番号の読み出し 1 と、前回の指摘の数 ÷ RECHECK_PER_AGENT を足す
+// --recheck のときは、番号の読み出し 1 と、前回の指摘の数 ÷ RECHECK_PER_AGENT の 2 倍（結果が返らないときのやり直し）を足す
 // --verify のときは、候補の読み出しと Group と Report だけ。候補の検証は候補の数だけ増えるため、ここには入れない
-const recheckAgents = recheckMode ? 1 + recheckChunks.length : 0
+const recheckAgents = recheckMode ? 1 + recheckChunks.length * 2 : 0
 const planned = verifyMode ? verifyInput.loaders + 1 + REPORT_AGENTS : 1 + 1 + batches.length + 1 + SWEEP.groups + REPORT_AGENTS + recheckAgents
 if (planned > AGENT_PLAN_LIMIT) {
   log(
@@ -823,7 +830,8 @@ if (verifyMode) {
 
   // 2. Cases: 機能ごとに、観点から確かめるケースを列挙する。
   phase('Cases')
-  const casesOut = await agent(
+  // 検査するコードが無い（--recheck だけ）ときは、ケースを作らない
+  const casesOut = codeFiles.length === 0 ? { cases: [] } : await agent(
     [
       '次のシステムの地図の機能ごとに、確かめるケースを列挙せよ。後の段が、ファイルごとにケースを当てて不具合の候補を探す。',
       '',
@@ -959,82 +967,92 @@ const dropped = verdictsAll.length - confirmed.length
 const recheck = { fixed: [], remaining: [], unknown: [] }
 if (prevIds.length > 0) {
   phase('Recheck')
-  const outs = await parallel(
-    recheckChunks.map((chunk, i) => () =>
-      agent(
-        [
-          `前回の監査レポート ${recheckSource} の指摘 ${chunk.join('、')} が、今のコード（直した後）で直っているかを確かめよ。results には、番号ごとに 1 件ずつ返す。`,
-          '',
-          '手順:',
-          '1. レポートを Read し、指摘ごとの重大度（## high などの見出し）・ファイル・行・観点・問題・直し方・根拠の種類と出典を、書かれたとおりに severity・file・line・viewpoint・problem・fix・basis・source に入れる',
-          `2. viewpoint は、次のキーで書く（${VIEWPOINT_LEGEND}）`,
-          '3. 指摘のファイルと行を Read する。行がずれていれば、問題の箇所を Grep で探す',
-          '4. 指摘の起きる条件が、今のコードでまだ成り立つかを、呼び出し元とガードをたどって確かめる',
-          '5. 起きなければ fixed（該当の処理が消えて起きなくなったときを含む）、起きれば remaining（where に今の ファイル:行 だけを書く）、確かめられなければ unknown にする',
-          '- file と where のパスは、リポジトリのルートからの相対パス（区切りは /）で書く',
-          testConventions
-            ? `- reproTest には、remaining のものだけ、次のテストの規約に沿った再現テストの雛形（テスト名・準備・操作・期待値）を 15 行以内で書く。テストのファイルは作らない。\n【テストの規約】\n${testConventions}`
-            : '- reproTest は空文字にする（テストの規約が無いため、雛形を付けない）',
-          '- 同じ型の箇所が別の場所に残っていないかは、後の段が探すため、ここでは見ない',
-          '- ファイルの修正はしない。コードやテストは実行しない',
-        ].join('\n'),
-        { label: `recheck:${i + 1}`, phase: 'Recheck', schema: RECHECK_SCHEMA, ...MODELS.recheck }
-      )
+  const recheckOne = (chunk, label) =>
+    agent(
+      [
+        `前回の監査レポート ${recheckSource} の指摘 ${chunk.join('、')} が、今のコード（直した後）で直っているかを確かめよ。results には、番号ごとに 1 件ずつ返す。`,
+        '',
+        '手順:',
+        '1. レポートを Read し、指摘ごとの重大度（## high などの見出し）・ファイル・行・観点・問題・起きる条件・直し方・根拠の種類と出典を、書かれたとおりに severity・file・line・viewpoint・problem・condition・fix・basis・source に入れる。「要確認」と書かれた指摘は needsCheck を true にする',
+        `2. viewpoint は、次のキーで書く（${VIEWPOINT_LEGEND}）`,
+        '3. 指摘のファイルと行を Read する。行がずれていれば、問題の箇所を Grep で探す',
+        '4. 指摘の起きる条件が、今のコードでまだ成り立つかを、呼び出し元とガードをたどって確かめる',
+        '5. 起きなければ fixed（該当の処理が消えて起きなくなったときを含む）、起きれば remaining（where に今の ファイル:行 だけを書く）、確かめられなければ unknown にする',
+        '- file と where のパスは、リポジトリのルートからの相対パス（区切りは /）で書く',
+        '- B で始まる番号は、ブラウザで見つけた指摘である。viewpoint は内容に近いキー（表示の速さ・通信は perf）にする。原因のファイル:行 が書かれ、コードの読解で起きるかを判断できるものだけ fixed か remaining にする。計測の値や画面の表示でしか分からないものは unknown にする',
+        testConventions
+          ? `- reproTest には、remaining のものだけ、次のテストの規約に沿った再現テストの雛形（テスト名・準備・操作・期待値）を 15 行以内で書く。テストのファイルは作らない。\n【テストの規約】\n${testConventions}`
+          : '- reproTest は空文字にする（テストの規約が無いため、雛形を付けない）',
+        '- 同じ型の箇所が別の場所に残っていないかは、後の段が探すため、ここでは見ない',
+        '- ファイルの修正はしない。コードやテストは実行しない',
+      ].join('\n'),
+      { label, phase: 'Recheck', schema: RECHECK_SCHEMA, ...MODELS.recheck }
     )
-  )
-  outs.forEach((out, i) => {
-    const byId = new Map(((out && out.results) || []).map((r) => [r.id, r]))
-    for (const id of recheckChunks[i]) {
-      const r = byId.get(id) || {}
-      // ファイル:行 の前後に記号や説明が付いても、場所を読めるようにする
-      const plain = (v) => relPath(str(v).replace(/`/g, '').trim())
-      const at = plain(r.where).match(/^(.+?):L?(\d+(?:\s*[-–~〜]\s*L?\d+)?)/)
-      const prev = {
-        id,
-        severity: SEVERITIES.includes(r.severity) ? r.severity : 'medium',
-        viewpoint: Object.prototype.hasOwnProperty.call(VIEWPOINTS, r.viewpoint) ? r.viewpoint : 'bug',
-        file: plain(r.file),
-        line: str(r.line),
-        problem: str(r.problem),
-        fix: str(r.fix),
-        basis: Object.prototype.hasOwnProperty.call(BASIS, r.basis) ? r.basis : 'general',
-        source: str(r.source),
-        evidence: str(r.evidence),
-        reproTest: testConventions ? str(r.reproTest) : '',
-        now: at ? { file: at[1], line: at[2] } : { file: plain(r.file), line: str(r.line) },
-      }
-      // 場所が分からないものは、直っていないとしても載せられないため、確かめられない扱いにする
-      const status = r.status === 'fixed' || (r.status === 'remaining' && prev.now.file) ? r.status : 'unknown'
-      recheck[status].push(prev)
+  const answered = new Map()
+  const collect = async (chunks, mark) => {
+    const outs = await parallel(chunks.map((chunk, i) => () => recheckOne(chunk, `recheck:${mark}${i + 1}`)))
+    outs.forEach((out, i) => {
+      for (const r of (out && out.results) || []) if (chunks[i].includes(r.id)) answered.set(r.id, r)
+    })
+  }
+  await collect(recheckChunks, '')
+  // 結果が返らなかった番号は、1 回だけやり直す。内容が読めないと、今回の指摘に残せないため
+  const missed = prevIds.filter((id) => !answered.has(id))
+  if (missed.length) await collect(chunksOf(missed), 'retry')
+  for (const id of prevIds) {
+    const r = answered.get(id) || {}
+    // ファイル:行 の前後に記号や説明が付いても、場所を読めるようにする
+    const plain = (v) => relPath(str(v).replace(/`/g, '').trim())
+    const at = plain(r.where).match(/^(.+?):L?(\d+(?:\s*[-–~〜]\s*L?\d+)?)/)
+    const prev = {
+      id,
+      severity: r.needsCheck ? 'low' : SEVERITIES.includes(r.severity) ? r.severity : 'medium',
+      needsCheck: r.needsCheck === true,
+      condition: str(r.condition),
+      viewpoint: Object.prototype.hasOwnProperty.call(VIEWPOINTS, r.viewpoint) ? r.viewpoint : 'bug',
+      file: plain(r.file),
+      line: str(r.line),
+      problem: str(r.problem),
+      fix: str(r.fix),
+      basis: Object.prototype.hasOwnProperty.call(BASIS, r.basis) ? r.basis : 'general',
+      source: str(r.source),
+      evidence: str(r.evidence),
+      reproTest: testConventions ? str(r.reproTest) : '',
+      now: at ? { file: at[1], line: at[2] } : { file: plain(r.file), line: str(r.line) },
     }
-  })
-  // 直っていない指摘は、今回の指摘に含める。直すまで一覧から消えないようにするため。
-  // 今回の指摘が同じファイルの近い行にあれば、足さずに前回の番号だけを付ける。同じ問題が 2 件並ばないようにするため
+    // 場所が分からないものは、直っていないとしても載せられないため、確かめられない扱いにする
+    const status = r.status === 'fixed' || (r.status === 'remaining' && prev.now.file) ? r.status : 'unknown'
+    recheck[status].push({ ...prev, status })
+  }
+  // 直っていない指摘と、確かめられなかった指摘（内容を読めたもの）は、今回の指摘に含める。直すまで一覧から消えないようにするため。
+  // 同じ観点の今回の指摘が同じファイルの近い行にあれば、足さずに、前回の番号と問題を添える。同じ問題が 2 件並ばないようにするため。
+  // 近くても観点か「要確認」の有無が違えば、別の指摘として足す。違う問題に埋もれて、中身が消えないようにするため
   const fresh = [...confirmed]
-  for (const p of recheck.remaining) {
-    const dup = fresh.find((c) => nearSpot(c, p.now))
+  for (const p of [...recheck.remaining, ...recheck.unknown.filter((p) => p.now.file && p.problem)]) {
+    const dup = fresh.find((c) => nearSpot(c, p.now) && c.viewpoint === p.viewpoint && c.needsCheck === p.needsCheck)
     if (dup) {
-      dup.prev = [...(dup.prev || []), p.id]
+      dup.severity = bySeverity([dup, p])[0].severity
+      dup.prev = [...(dup.prev || []), { id: p.id, status: p.status, problem: p.problem }]
       continue
     }
     confirmed.push({
       id: `F${confirmed.length + 1}`,
-      prev: [p.id],
+      prev: [{ id: p.id, status: p.status }],
       file: p.now.file,
       line: p.now.line,
       viewpoint: p.viewpoint,
       severity: p.severity,
       caseId: '',
       problem: p.problem,
-      condition: '',
+      condition: p.condition,
       effect: '',
       evidence: p.evidence,
       basis: p.basis,
       source: p.source || recheckSource,
       isReal: true,
-      needsCheck: false,
+      needsCheck: p.needsCheck,
       path: p.evidence,
-      reason: `前回の指摘 ${p.id} が直っていない`,
+      reason: p.status === 'remaining' ? `前回の指摘 ${p.id} が直っていない` : `前回の指摘 ${p.id} が直ったか確かめられなかった`,
       fix: p.fix,
       reproTest: p.reproTest,
       browser: { possible: false, page: '', steps: '', observe: '', mutates: false },
@@ -1403,6 +1421,7 @@ const nextSteps = [
   ...(unverifiedWritten ? [`- 一覧の候補だけを検証する：${code(`/aidd:code-audit --verify ${quoted(unverifiedPath)}`)}`] : []),
   ...(retrySource ? [`- 読み出せなかった・残せなかった候補があるため、元の一覧でもう一度検証する：${code(`/aidd:code-audit --verify ${quoted(verifySource)}`)}`] : []),
   ...(!verifyMode && unverified && !unverifiedWritten ? ['- 検証していない候補は残せなかったため、対象を分けて呼び直す（例：ディレクトリごと）'] : []),
+  ...(recheck.unknown.some((p) => p.id.startsWith('B')) ? [`- B で始まる番号（ブラウザで見つけた指摘）は、ブラウザで測り直す：${code('/aidd:code-audit --diff --urls <URL>')}`] : []),
   ...(rerunFiles.length ? [`- 検査・検証できなかったファイルをやり直す：${code(`/aidd:code-audit ${rerunFiles.map(quoted).join(' ')}`)}`] : []),
 ]
 const gapNotes = unchecked.length
@@ -1416,7 +1435,9 @@ const gapNotes = unchecked.length
 
 const intro = verifyMode
   ? `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、前回検証しなかった ${candidateCount} 件の候補に問題が無いかチェックし結果をレポートしたものです。`
-  : `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、${codeFiles.length} 件のコードに問題が無いかチェックし結果をレポートしたものです。`
+  : recheckMode && codeFiles.length === 0
+    ? `本ドキュメントは、code-audit によって、前回の指摘 ${prevIds.length} 件が直ったかをチェックし結果をレポートしたものです。`
+    : `本ドキュメントは、code-audit によって、${VIEWPOINT_NAMES}の観点から、${codeFiles.length} 件のコードに問題が無いかチェックし結果をレポートしたものです。`
 // 原因の束と同じ型の探索の結果を、注記に 1 行で書く。止まった束は、探した束に数えない
 const overText = sweepStats.overLimit ? `。ほかの ${sweepStats.overLimit} 束は、上限の ${SWEEP.groups} 束を超えたため探していない` : ''
 const sweepLine = verifyMode
@@ -1429,7 +1450,7 @@ const sweepLine = verifyMode
       ? `同じ型の探索：${sweptCount} 束をリポジトリ全体から探し、見つけた ${sweepStats.found} 件のうち ${sweepStats.confirmed} 件を確定した${overText}`
       : `同じ型の探索は、全ての束で止まったため、結果が無い${overText}`
 const recheckLine = recheckMode
-  ? `前回の指摘の再点検：${code(recheckSource)} の ${prevIds.length} 件のうち、直った ${recheck.fixed.length} 件・直っていない ${recheck.remaining.length} 件・確かめられない ${recheck.unknown.length} 件。直っていないものは、今回の指摘に含めた`
+  ? `前回の指摘の再点検：${code(recheckSource)} の ${prevIds.length} 件のうち、直った ${recheck.fixed.length} 件・直っていない ${recheck.remaining.length} 件・確かめられない ${recheck.unknown.length} 件。直っていないものと、確かめられないもの（内容を読めた分）は、今回の指摘に含めた`
   : ''
 const testLine = `テストの規約: ${testConventions ? 'あり（指摘に再現テストの雛形を付けた。テストは実行していない）' : '見つからなかった（再現テストの雛形は付けていない）'}`
 const groupsLine = groups.length
@@ -1468,7 +1489,7 @@ const report = base
         `- 検証で落とした候補数: ${dropped}`,
         `- 確定指摘数: ${confirmed.length}（うち要確認 ${needsCheck}）`,
         '',
-        `確定指摘（JSON）。viewpoint は ${VIEWPOINT_LEGEND}。basis は spec=仕様、general=一般的な考慮。needsCheck=true は「要確認」。groupId は原因の束。sweep=true は同じ型の探索で見つけたもの。prev は、直っていなかった前回の指摘の番号:`,
+        `確定指摘（JSON）。viewpoint は ${VIEWPOINT_LEGEND}。basis は spec=仕様、general=一般的な考慮。needsCheck=true は「要確認」。groupId は原因の束。sweep=true は同じ型の探索で見つけたもの。prev は、この指摘に対応する前回の指摘（id・status・problem）:`,
         JSON.stringify(confirmed),
         '',
         ...(reportGroups.length
@@ -1503,7 +1524,7 @@ const report = base
         '- 注記の後に、次の見出しをこの順で置く: 「## high」「## medium」「## low」「## 推奨アクション」。severity ごとに指摘を分ける。',
         '- 各指摘の先頭に id（F1 など）を書く。スキルが後からブラウザでの確認の結果を書き足す目印になるため、id は変えない。',
         '- 各指摘は「問題（problem）/ 起きる条件（condition。入力と状態）/ 根拠（file:line と、たどった経路 path。basis の日本語名と source）/ 直し方（fix）」を含め、観点の分類を日本語名と、原因の束の id（groupId）を添える。needsCheck=true の指摘は、先頭に「要確認」と書き、動的な呼び出しで使われうるため参照を人が確かめると添える。sweep=true の指摘には「同じ型の探索で見つけた」と添える。',
-        '- prev がある指摘には「前回の F3 が直っていない」のように、prev の番号を添える。',
+        '- prev がある指摘には、prev の要素ごとに、status が remaining なら「前回の F3 が直っていない」、unknown なら「前回の F3 が直ったかは確かめられなかった」のように、id を添える。problem があれば、前回の問題の文も添える。',
         '- reproTest が空でない指摘には、「再現テストの雛形」として、言語を指定したコードブロックで添える。テストのファイルは作らない。',
         '- 指摘が無い見出しには「なし」と 1 行書く。確定指摘が 0 件なら、4 つの見出しとも「なし」にする。',
         reportGroups.length
