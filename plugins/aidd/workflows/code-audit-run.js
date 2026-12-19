@@ -377,7 +377,9 @@ function describeScope(scope, count) {
   const of = known ? `全 ${scope.total} 件のうち ${count} 件` : `${count} 件`
   let range
   if (scope.kind === 'diff') {
-    range = `差分（${scope.base ? `${scope.base} との差` : '今のブランチの変更'}。${of}）`
+    // 差分をディレクトリで分けたときは paths が渡る。書かないと、差分を全部見たように読めるため
+    const part = scope.paths.length ? `のうち ${scope.paths.join('・')} の下` : ''
+    range = `差分（${scope.base ? `${scope.base} との差` : '今のブランチの変更'}${part}。${of}）`
   } else if (scope.kind === 'dir') {
     range = `パス（${scope.paths.join('・') || 'パス不明'}。${of}）`
   } else {
