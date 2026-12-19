@@ -18,7 +18,7 @@ argument-hint: "[--off | --on | --uninstall（任意。省略時は導入・更�
 | ファイル | いつ読むか |
 | --- | --- |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/scripts/notify.js` | 通知の本体。手順 1 で差分を取るとき、手順 4 でコピーするとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/install.md` | 手順 2 で判定するとき、手順 4 で配置・フックの追加をするとき、手順 5 で確かめるとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/install.md` | 手順 1 でリポジトリ側の通知のフックを調べるとき、手順 2 で判定するとき、手順 4 で配置・フックの追加をするとき、手順 5 で確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/phone.md` | スマホでの受け取り方を案内するとき、通知が届かないと言われたとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/control.md` | 引数に `--off` か `--on` があるとき、手順 1 で一時停止中かを確かめるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/setup-notify/uninstall.md` | 引数に `--uninstall` があるとき |
@@ -59,16 +59,17 @@ PC の通知は、Windows と WSL ではトースト、macOS では `osascript`�
     ```
 
 1. `control.md` の「停止中かを確かめる」で、一時停止中の通知があるかを調べる。あれば、手順 2 で終了するときも手順 5 の報告でも、止まっている通知と `--on` で再開できることを伝える。入れ直しても停止は解けず、通知が出ない理由に気づけないため
+1. `install.md` の「リポジトリ側の通知のフックを調べる」で、作業ディレクトリの `.claude/settings.json` と `.claude/settings.local.json` の `Stop`・`StopFailure`・`Notification` に通知のフックがあるかを調べる。ユーザー側にも入れると、同じ通知が 2 回出るため
 
 ### 2. 状態を判定する
 
 `notify.js` と 3 つのフックを、それぞれ「同一・未設定・異なる」に分ける。基準は `install.md` の「判定」。
 
-すべて「同一」なら、現状と `--off`・`--uninstall` が使えることを伝えて**終了する**。承認を求めず、書き込みも動作確認もしない。
+すべて「同一」なら、現状と `--off`・`--uninstall` が使えることを伝えて**終了する**。承認を求めず、書き込みも動作確認もしない。リポジトリ側に通知のフックがあれば、ファイルとイベントを 1 行で知らせる。すでに同じ通知が 2 回出ているため。
 
 ### 3. 変更計画を示して承認を得る（必須）
 
-「同一」以外の項目について、現状と設定後の値を表で示し、設定するかを聞く。あわせて次を伝える。
+「同一」以外の項目について、現状と設定後の値を表で示し、設定するかを聞く。リポジトリ側に通知のフックがあれば、その表の前に `install.md` の形で示す。導入は止めない。あわせて次を伝える。
 
 - 完了の通知は応答のたびに出る。要らなければ `--off --done-only` で止められる
 - `notify.js` が手で書き換えられていれば、その差分。置き換え前の版は `.bak` に残る
@@ -95,6 +96,6 @@ PC の通知は、Windows と WSL ではトースト、macOS では `osascript`�
 - `~/.claude/notify/ntfy-url` を Read しない。環境変数 `NTFY_TOPIC_URL` の値も表示しない。送り先は、知る人なら誰でも読み書きできるため
 - 送り先を会話で聞いたり、代わりに書き込んだりしない
 - ファイルやフォルダを削除しない
-- プロジェクトの `.claude/settings.json` には書き込まない（このスキルはユーザースコープ専用）
+- プロジェクトの `.claude/settings.json`・`.claude/settings.local.json` には書き込まない。読むのは、手順 1 で `hooks` を調べるときだけ。このスキルはユーザースコープ専用で、リポジトリ側のフックはチームで共有している場合があるため
 
 $ARGUMENTS
