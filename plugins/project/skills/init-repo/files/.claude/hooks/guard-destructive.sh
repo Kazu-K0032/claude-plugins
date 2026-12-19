@@ -46,33 +46,38 @@ normalized=$(printf '%s' "$command" | tr -d "\"'\`\\\\")
 # git -C . restore のように挟むと、git restore の形のパターンに当たらず、確認なしで通るため
 normalized=$(printf '%s' "$normalized" | sed -E 's/(^|[^[:alnum:]_-])[Gg][Ii][Tt](([[:space:]]+(-C|-c|--git-dir|--work-tree|--namespace|--config-env)([[:space:]]+|=)[^[:space:];&|]+)|([[:space:]]+(-p|-P|--paginate|--no-pager|--bare|--no-replace-objects|--no-optional-locks|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs)))+([[:space:]]|$)/\1git\8/g')
 
+# オプションは語として当てる。語の途中で当てると、ブランチ名（issues/12-fix-typo）にも当たるため。
+# 語の終わりは、空白・行末のほか ; & | ( ) < > でも区切る。rm -rf;echo や (git push --force) を見逃さないため。
+# PowerShell は -Recurse:$true のように : で値を付けられるため、: も語の終わりにする
+end='([[:space:];&|()<>]|$)'
+end_ps='([[:space:]:;&|()<>]|$)'
+# オプションの手前は、同じコマンドの中（; & | の手前まで）を探す。オプションはファイル名の後ろにも置けるため。
+# リダイレクト（2>&1・&>log）の & は越えて探す。rm 2>&1 -rf build を見逃さないため
+pre='(([^;&|]|>&|&>)*[[:space:]])?'
+
 patterns=(
 # -r・-R・-f（--recursive・--force）のどれかが付いた rm。再帰削除・強制削除はファイル復元ができない
-# オプションはファイル名の後ろにも置けるため、同じコマンドの中（; & | の手前まで）を探す
-'(^|[^[:alnum:]_-])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-zA-Z]*[rRf][a-zA-Z]*|--recursive|--force)([[:space:]]|$)'
+'(^|[^[:alnum:]_-])rm[[:space:]]+'"$pre"'(-[a-zA-Z]*[rRf][a-zA-Z]*|--recursive|--force)'"$end"
 # PowerShell の Remove-Item と、その別名（ri・del・erase・rd・rmdir）に -Recurse・-Force が付いたもの。
 # PowerShell はオプションを先頭の数文字に略せる（-r・-fo など）ため、略した形も含める。-Recurse:$true の形も当たる
 # 略した形の recu・forc は辞書に無い語のため、PR のスペルチェック（cspell）が誤字として出す。検出から外す。cspell:ignore recu forc
-'(^|[^[:alnum:]_-])(remove-item|ri|del|erase|rd|rmdir)[[:space:]]+([^;&|]*[[:space:]])?-(r|re|rec|recu|recur|recurs|recurse|fo|for|forc|force)([[:space:]:]|$)'
+'(^|[^[:alnum:]_-])(remove-item|ri|del|erase|rd|rmdir)[[:space:]]+'"$pre"'-(r|re|rec|recu|recur|recurs|recurse|fo|for|forc|force)'"$end_ps"
 # ステージング・ワーキングツリーをコミットに強制リセットする。未コミット変更が消える
 'git[[:space:]]+reset[[:space:]]+--hard'
 # 未コミットの変更を作業ツリーから戻す。消した変更は履歴に残らず、戻せない。
 # ブランチを切り替えるだけの checkout・switch は当てない。ファイル名だけを渡す形（git checkout a.txt）はブランチ名と見分けられず、当たらない。
 # restore は --staged だけの形（ステージから外すだけ）も当たる
-'git[[:space:]]+checkout[[:space:]]+([^;&|]*[[:space:]])?(--|\.|-[a-zA-Z]*f[a-zA-Z]*|--force)([[:space:]]|$)'
-'git[[:space:]]+switch[[:space:]]+([^;&|]*[[:space:]])?(-[a-zA-Z]*f[a-zA-Z]*|--force|--discard-changes)([[:space:]]|$)'
-'git[[:space:]]+restore([[:space:]]|$)'
+'git[[:space:]]+checkout[[:space:]]+'"$pre"'(--|\.|-[a-zA-Z]*f[a-zA-Z]*|--force)'"$end"
+'git[[:space:]]+switch[[:space:]]+'"$pre"'(-[a-zA-Z]*f[a-zA-Z]*|--force|--discard-changes)'"$end"
+'git[[:space:]]+restore'"$end"
 # Git の設定を書き換える。core.hooksPath などで、フックを外せる。Edit(./.git/**) の deny は git コマンドに効かないため、ここで見る。
 # 値を書く形（キーと値の 2 つを渡す）と、消す・足す・開いて直すオプションに当てる。読むだけの形（git config user.name）は当てない
 'git[[:space:]]+config([[:space:]]+-[^[:space:];&|]+)*[[:space:]]+[^-[:space:];&|][^[:space:];&|]*[[:space:]]+[^-[:space:];&|]'
-'git[[:space:]]+config[[:space:]]+([^;&|]*[[:space:]])?(--unset|--unset-all|--add|--replace-all|--edit|-e|--rename-section|--remove-section)([[:space:]]|$)'
+'git[[:space:]]+config[[:space:]]+'"$pre"'(--unset|--unset-all|--add|--replace-all|--edit|-e|--rename-section|--remove-section)'"$end"
 # 未追跡ファイルを強制削除する。-f で復元できないファイルが消える
 'git[[:space:]]+clean[[:space:]]+-[a-zA-Z]*f'
 # リモートブランチを強制上書きする。他者のコミットや履歴が失われる
-# オプションは語として当てる。語の途中で当てると、ブランチ名（issues/12-fix-typo）にも当たるため
-# 語の終わりは、空白・行末のほか ; & | ( ) < > でも区切る。git push -f;echo や (git push --force) を見逃さないため
-# オプションの手前は、リダイレクト（2>&1・&>log）の & を越えて探す
-'git[[:space:]]+push[[:space:]]+(([^;&|]|>&|&>)*[[:space:]])?(-[a-zA-Z]*f[a-zA-Z]*|--force|--force-with-lease(=[^[:space:];&|()<>]*)?)([[:space:];&|()<>]|$)'
+'git[[:space:]]+push[[:space:]]+'"$pre"'(-[a-zA-Z]*f[a-zA-Z]*|--force|--force-with-lease(=[^[:space:];&|()<>]*)?)'"$end"
 )
 
 for p in "${patterns[@]}"; do
