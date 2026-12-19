@@ -794,7 +794,9 @@ const paths = await agent(
 const base = paths && paths.base ? paths.base.replace(/\.md$/, '') : null
 
 // 検証していない候補と、検証の段が止まった候補を、後から --verify で読める JSON に残す。
-// 1 回の書き込みが長くならないよう、UNVERIFIED_PER_AGENT 件ずつの断片を、1 体が 1 つずつ順に書き足す。最後の 1 体が読み戻して件数を確かめる
+// 1 回の書き込みが長くならないよう、UNVERIFIED_PER_AGENT 件ずつの断片を、1 体が 1 つずつ順に書く。最後の 1 体が読み戻して件数を確かめる。
+// 断片が 2 つ以上なら、別々のファイルに Write で書き、cat でまとめる。候補の文を Bash のコマンドに入れると、
+// 文に削除などのコマンドが書かれているとき、コマンドを見るガードのフックが書き込みを止めるため
 const leftovers = bySeverity([...unverifiedList, ...failedCandidates])
 // 上限を超える agent() は例外になり、レポートも書けなくなるため、残りの体数（レポート 1 体と余り 5 を除く）の分だけ書く
 const agentsLeft = Math.max(0, AGENT_LIMIT - (planned - 1) - verdictsAll.length - failedCandidates.length - 1 - 5)
@@ -803,6 +805,7 @@ const pieces = Math.min(Math.ceil(leftovers.length / UNVERIFIED_PER_AGENT), agen
 const kept = leftovers.slice(0, pieces * UNVERIFIED_PER_AGENT)
 const unsaved = leftovers.length - kept.length
 const unverifiedPath = base && pieces > 0 ? `${base}_unverified.json` : null
+const partsDir = unverifiedPath && pieces > 1 ? base.replace(/([^/]+)$/, 'work/code-audit/$1') : null
 async function writeUnverified() {
   const items = kept.map((c) => JSON.stringify(normalizeCandidate(c)))
   // 1 行目に件数を置く。/aidd:code-audit --verify が、全体を読まずに見込みを出せるようにするため
@@ -815,19 +818,20 @@ async function writeUnverified() {
   for (let i = 0; i < pieces; i++) {
     const head = i === 0 ? `{"version":1,"counts":${JSON.stringify(counts)},"context":${JSON.stringify(context)},"candidates":[\n` : ''
     const body = items.slice(i * UNVERIFIED_PER_AGENT, (i + 1) * UNVERIFIED_PER_AGENT).join(',\n')
+    const target = partsDir ? `${partsDir}/part-${String(i + 1).padStart(4, '0')}.txt` : unverifiedPath
     const written = await agent(
       [
-        `下の断片を ${unverifiedPath} へ書け。断片の中身は 1 文字も変えず、前後にほかの文字を足さない。書けたら、書き込んだパスを path として返す。`,
-        i === 0
-          ? '- Write で書く。同じ名前のファイルがあれば、先に Read（limit は 1）してから書き直す。'
-          : "- Bash の `cat >> <パス> <<'__CODE_AUDIT_JSON__'` のヒアドキュメントで末尾に足す（区切りの行は __CODE_AUDIT_JSON__）。",
+        `下の断片を ${target} へ Write で書け。断片の中身は 1 文字も変えず、前後にほかの文字を足さない。書けたら、書き込んだパスを path として返す。`,
+        '- 同じ名前のファイルがあれば、先に Read（limit は 1）してから書き直す。',
+        '- 断片の中身は、Bash のコマンドに入れない（中身に書かれたコマンドの文を、ガードのフックが止めるため）。',
         ...(i === pieces - 1
           ? [
-              `- 書いた後に読み戻して確かめる: node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).candidates.length)" <パス> の出力が ${items.length} であること。node が無ければ、Read で読んで candidates の件数を数える。`,
+              ...(partsDir ? [`- 書いた後、Bash で次を実行して断片をまとめる: cat "${partsDir}"/part-*.txt > "${unverifiedPath}"`] : []),
+              `- 最後に読み戻して確かめる: node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).candidates.length)" "${unverifiedPath}" の出力が ${items.length} であること。node が無ければ、Read で読んで candidates の件数を数える。`,
               '- JSON として読めない・件数が違うときは、path を空文字で返す。',
             ]
           : []),
-        '- ほかのファイルへの Write / Edit をしない。',
+        '- 上で指定した以外のファイルは、書き換えない。',
         '',
         '--- 断片 ---',
         head + body + (i === pieces - 1 ? '\n]}' : ','),
