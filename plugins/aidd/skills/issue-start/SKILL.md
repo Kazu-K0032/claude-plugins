@@ -3,7 +3,7 @@ name: issue-start
 description: 指定した Issue に着手し、実装と PR の下書きまで進める。Issue の記述を今のコード・引用元と突き合わせて確かめ、Issue に紐づく作業用のブランチを作って移動し、自分を担当者にする。関係する ADR を読み、計画モードで決めることを選択肢の質問で詰めて計画を作り、承認後に実装し、docs-sync の手順で文書の追従を点検して直す。決めた仕様で Issue を更新し、決めたことを ADR にするかを聞き、実装したファイルをステージに置き、コミットメッセージを tmp.md に、PR 本文と検証コメントを tmp/ に書いて終わる。コミット・push はしない。`--issue-only` を付けると、ブランチと実装は行わず、確認と要件の詰めのあと Issue の本文の更新だけを行う。`--implement-only` を付けると、Issue の記述の確認・計画モード・本文の書き換えを省き、変えるファイルの一覧の承認だけを取って実装から PR の下書きまで進める。Issue に取りかかる時に使用する
 argument-hint: "<Issue番号|URL> [--issue-only（任意。省略時は着手の手順を全部行う。付けると Issue の本文の更新だけ行う）] [--implement-only（任意。省略時は着手の手順を全部行う。付けると Issue の確認と本文の更新を省いて実装する）]"
 disable-model-invocation: true
-allowed-tools: Bash(gh issue view:*), Bash(gh repo view:*), Bash(gh pr list:*), Bash(git status:*), Bash(git branch --show-current), Bash(git branch --list *), Bash(git check-ignore:*), Bash(date:*), Read, Glob, Grep, AskUserQuestion, Edit(tmp.md), Edit(tmp/*/issue-start/*.md), Edit(tmp/*/pr-create_*.md), Edit(tmp/*/pr-verify_*.md), Edit(tmp/*/docs-sync_*.md)
+allowed-tools: Bash(gh issue view:*), Bash(gh repo view:*), Bash(gh pr list:*), Bash(git status:*), Bash(git branch --show-current), Bash(git branch --list *), Bash(git check-ignore:*), Bash(date:*), Read, Glob, Grep, AskUserQuestion, Edit(tmp.md), Edit(tmp/*/commit/**), Edit(tmp/*/issue-start/*.md), Edit(tmp/*/pr-create_*.md), Edit(tmp/*/pr-verify_*.md), Edit(tmp/*/docs-sync_*.md)
 ---
 
 # Issue の着手
@@ -30,7 +30,7 @@ Issue の記述を今のコードと突き合わせ、作業用のブランチ�
 | `${CLAUDE_PLUGIN_ROOT}/skills/issue-start/docs-check.md`・`${CLAUDE_PLUGIN_ROOT}/skills/docs-sync/` | 手順 12 で、文書の追従を点検するとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/short-body.md`・`${CLAUDE_PLUGIN_ROOT}/scripts/body_length.js` | Issue の本文・コメントを書いて数えるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/adr/SKILL.md` | 手順 2 で ADR の一覧を探すとき（「出力先」）、手順 13 で ADR にするかを聞く前と作るとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/commit/` の `SKILL.md`・`commit-rule.md`・`output-format.md`・`split-within-file.md`・`ci-run-url.md` | 手順 15 で、コミットメッセージを作るとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/commit/` の `SKILL.md`・`commit-rule.md`・`output-format.md`・`split-within-file.md`・`ci-run-url.md`・`batch-script.md` | 手順 15 で、コミットメッセージと一括コミットのスクリプトを作るとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/pr-create/` の `SKILL.md`・`pr-body-guide.md`・`verify-comment-template.md`、`${CLAUDE_PLUGIN_ROOT}/references/ai-check-lines.md` | 手順 16 で、PR の下書きを作るとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/issue-start/result-template.md` | 手順 17 で結果を伝えるとき、手順 3 で止めるとき |
 | `${CLAUDE_PLUGIN_ROOT}/references/ask-no-answer.md` | 質問に回答が無いまま返ったとき |

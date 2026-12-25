@@ -50,6 +50,7 @@ deny は、ルールの形に当たるコマンドしか止められない。そ
 - `Bash(...)` の規則は、PowerShell のツールには効かない。そのため、`git`・`gh` の deny は `PowerShell(...)` の形でも置く。削除は、別名の `rm`・`del`・`rmdir`・`rd`・`ri`・`erase` も置く
 - `Monitor`（コマンドを裏で動かし続けるツール）には、`Bash(...)` の規則が効く
 - 抜けやすい形のうち、`gh api` でのマージと DELETE、`git -C`・`git -c` を付けたコミット・push は個別に止めている
+- `aidd:commit` が書く一括コミットのスクリプトは、案内と同じ形（`bash tmp/*/commit/*`・`sh tmp/*/commit/*`）で止めている。`git commit` の deny は、スクリプトの中のコミットには当たらないため。絶対パスなど別の書き方は止まらないため、スキルの禁止事項でも止める
 - `bash -c 'rm …'` や、`gh api` での権限の変更は止まらない
 
 コマンドを見るフック（`guard-destructive.sh` など）は、フックが動かない場面に合わせて作る。

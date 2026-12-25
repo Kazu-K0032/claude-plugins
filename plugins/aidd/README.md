@@ -12,7 +12,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | `/aidd:issue-start` | Issue の記述を確かめて作業用のブランチを作り、計画モードで要件を詰めてから実装する。実装の後は `docs-sync` の手順で文書の追従を点検して直し、Issue の更新・コミットメッセージ・PR の下書きまで行う（コミット・push は人が行う）。`--issue-only` を付けると、ブランチと実装は行わず、要件を詰めて Issue の本文の更新だけを行う。bot の範囲を超える Issue なら、本文の冒頭に人が対応する注記を置く。`--implement-only` を付けると、Issue の確認と本文の書き換えを省き、変えるファイルの一覧の承認だけを取って実装する |
 | `/aidd:pr-create` | PR 本文とレビュワー向け検証コメントの下書きを生成 |
 | `/aidd:issue-pr-sync` | Issue / PR の本文（PR 本文が空なら新規作成）・タイトル・サイドバーを、現在の差分とレビュー対応に合わせて更新 |
-| `/aidd:commit` | ステージ済み差分と会話の経緯から、リポジトリのコミット規約（無ければ同梱の Conventional Commits 形式の規約）に沿ったメッセージを提案（CI の失敗を直すコミットには失敗した実行の URL を、Discussion で決めたことのコミットには決めた場の Discussion を添える）。以降のコミットできる状態にも、同じ手順で `tmp.md` に書く（コミット・push は人が行う） |
+| `/aidd:commit` | ステージ済み差分と会話の経緯から、リポジトリのコミット規約（無ければ同梱の Conventional Commits 形式の規約）に沿ったメッセージを提案（CI の失敗を直すコミットには失敗した実行の URL を、Discussion で決めたことのコミットには決めた場の Discussion を添える）。以降のコミットできる状態にも、同じ手順で `tmp.md` に書く。あわせて、内容を確かめた人が 1 回の実行で全部をコミットできるスクリプトを `tmp/<ブランチ名>/commit/` に書き、`tmp.md` の冒頭と返答で案内する（コミット・push は人が行う） |
 | `/aidd:research` | 技術調査を `aidd:research` エージェントに委譲し、引用付きで回答 |
 | `/aidd:ai-report` | セッションログを分析し、利用状況・トークンコスト・改善点をレポート化 |
 | `/aidd:docs-sync` | ブランチ差分にドキュメントが追従しているかを点検 |
@@ -63,6 +63,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | Claude in Chrome | `code-audit` の `--urls` | 実行の前に分かる。直してやり直す・ブラウザなしで続ける・範囲を選び直す・中止から選ぶ。片方の URL だけつながらなければ、つながる側だけで続けることも選べる |
 | bash 4.4 以上・perl・awk | `docs-sync`（`issue-start` の点検も） | 足りないと止まる。macOS 標準の bash 3.2 も止まる |
 | `sh` | `commit`（`issue-start` も） | シンボリックリンクを確かめられず止まる |
+| bash（人の手元） | `commit` が書く一括コミットのスクリプト（`issue-start` も） | 一括ではコミットできない。`tmp.md` の手順でコミットする |
 
 下書きとレポートは `tmp/` と `tmp.md` に書く。`.gitignore` に入れなくても動くが、入れるとコミットに混ざらない。`init-repo` は入れて配る。
 
@@ -168,7 +169,7 @@ Markdown の書式は `${CLAUDE_PLUGIN_ROOT}/references/markdown.md` を Read �
 
 `${CLAUDE_PLUGIN_ROOT}` が frontmatter の `allowed-tools` で展開されるかは公式に記載が無い。プラグインの実体パスはインストール先で変わるため、当てにせず通常の許可プロンプトを通す（[P1](../../docs/policies/p01-operation-boundary.md)）。
 
-`ai-report`・`commit`・`docs-sync` の 3 スキルが同梱スクリプトを持つが、いずれもスクリプト実行の `Bash` パターンは載せていない。`issue-start` が `docs-sync` の `run-checks.sh` を動かすときも同じ。`pr-create`・`issue-start`・`issue-pr-sync` が本文を数える `scripts/body_length.js` も載せていない。
+`ai-report`・`commit`・`docs-sync` の 3 スキルが同梱スクリプトを持つが、いずれもスクリプト実行の `Bash` パターンは載せていない。`commit` の `scripts/commit-batch.sh`（一括コミットの本体）は、人が実行するもので、Claude は実行しない（下の「一括コミットのスクリプトは、人が実行する」）。`issue-start` が `docs-sync` の `run-checks.sh` を動かすときも同じ。`pr-create`・`issue-start`・`issue-pr-sync` が本文を数える `scripts/body_length.js` も載せていない。
 
 ### エージェント名にプラグイン名を付けない
 
@@ -227,6 +228,17 @@ GitHub に書き込むのは次の 2 つ。どこまで Claude に任せるか�
 - 最初に `/aidd:commit` を打ったときの手順 1（ステージ済みが無ければ伝えて終わる）は、今のままにする
 
 Ref: [Extend Claude with skills](https://code.claude.com/docs/en/skills)・[Hooks reference](https://code.claude.com/docs/en/hooks)
+
+### 一括コミットのスクリプトは、人が実行する
+
+複数のコミットに分けた下書きでは、利用者がコミットごとに `git add` のブロックの実行とメッセージの貼り付けをくり返していた。そこで `commit` は、コミットの数に関係なく、`tmp.md` と一緒に、順にコミットするスクリプト（`tmp/<ブランチ名>/commit/<ts>_commit.sh`）とメッセージのファイルを書き、`tmp.md` の冒頭と返答で実行するコマンドを案内する。実行するのは人で、Claude は書くだけにする（[P1](../../docs/policies/p01-operation-boundary.md)・[V3](../../docs/values/v03-human-judgment.md)）。
+
+- 順にコミットする処理は、同梱の本体 `skills/commit/scripts/commit-batch.sh` の 1 か所に置く。`tmp/` のスクリプトには、ブランチ名・コミットの一覧・本体の呼び出しだけを書く。下書きのたびに全文を書くと、書き間違いを検査できないため。本体は、CI のテスト（`.github/scripts/test-commit-batch.sh`）で確かめる
+- 本体は、始める前にブランチ・下書きを書いたときの HEAD・メッセージが `tmp.md` と同じかを照合し、違えば何もせずに止まる。`tmp.md` だけを直したときに、直す前の文でコミットされるため
+- 済んだコミット（同じ subject のコミットがある）は飛ばし、失敗した後に同じコマンドで続きから進める。済んだのにファイルに変更が残っていれば、何もコミットせずに止まる。同じコミットが二重にできないようにするため
+- 利用者がファイルの一部だけをステージしているとき、マージなどの途中のときは、スクリプトを書かない。本体の `git reset` と、ファイル単位の `git add` で、利用者の分け方が崩れるため
+- Claude に実行させないため、`commit` の禁止事項に書き、`init-repo` の deny に `Bash(bash tmp/*/commit/*)`・`Bash(sh tmp/*/commit/*)`（と `PowerShell(...)` の組）を入れる。既存の `Bash(git commit *)` は、`bash <スクリプト>` には当たらないため。deny は案内と同じ形の呼び方しか止めないため、禁止事項も残す
+- 書き方の細部は `skills/commit/batch-script.md` にある
 
 ### Issue 番号を省いたら、ブランチ名から取る
 
