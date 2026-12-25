@@ -17,23 +17,45 @@ trap 'echo "guard-terraform.sh が判定できなかったため止めた（jq �
 tf='(^|[^[:alnum:]_-])terraform([[:space:]]+-[^[:space:]]+)*[[:space:]]+'
 # サブコマンドの語の終わり。空白・行末のほか ; & | ( ) < > でも区切る。terraform apply;echo や (terraform apply) を見逃さないため
 end='([[:space:];&|()<>]|$)'
+# オプションの値。引用符で囲んだ空白・$( ) の中の空白も、値の一部として読む。-chdir="infra/My Project" を見逃さないため
+val="(\\\\*\"[^\"]*\"|'[^']*'|\\\$\\([^()]*\\)|\\\\.|[^[:space:];&|\"'\\\\])+"
+
+# 照合は、パイプにせずヒアストリングで渡す。grep が一致した時点で終わると printf が失敗し、pipefail でパイプ全体が失敗になり、長いコマンドを見逃すため
 
 # terraform の語が入力のどこにも無ければ、jq を使わずに素通りさせる。jq が無い環境で、terraform と関係ないコマンドまで止めないため。
 # JSON の中では改行・タブが \n・\t と書かれる。前も後ろも \n・\t のことがあるため、語だけで見る（空白の並びは、取り出した後の $tf で見る）。
-# terra"form" のような形も拾うため、引用符と \ を取り除いた入力でも見る
+# terra"form" のような形も拾うため、引用符と \ を取り除いた入力でも見る。
+# terra\<改行>form のように行末の \ で分けた形も拾うため、JSON の中の \\\n（行末の \ と改行）を消した入力も並べる
 input=$(cat)
-printf '%s' "$input" | grep -qE '(^|[^[:alnum:]_-]|\\[nrt])terraform([^[:alnum:]_-]|$)' ||
-  printf '%s' "$input" | tr -d "\"'\\\\" | grep -qE '(^|[^[:alnum:]_-])terraform([^[:alnum:]_-]|$)' || exit 0
+entry=$input$'\n'${input//\\\\\\n/}
+entry_unquoted=$(tr -d "\"'\\\\" <<<"$entry")
+grep -qE '(^|[^[:alnum:]_-]|\\[nrt])terraform([^[:alnum:]_-]|$)' <<<"$entry" ||
+  grep -qE '(^|[^[:alnum:]_-])terraform([^[:alnum:]_-]|$)' <<<"$entry_unquoted" || exit 0
 
 # 渡された JSON からコマンド文字列を取り出し、コマンドが無ければ即座に素通りさせる。Monitor の WebSocket を見張る形には、コマンドが無い
 command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
 [ -z "$command" ] && exit 0
 
-# 照合には、引用符と \ を取り除いた文字列を使う。terraform "apply"・ap"ply"・\apply のように、シェルが同じ語にする形も止めるため
-normalized=$(printf '%s' "$command" | tr -d "\"'\\\\")
+# 照合は 1 行ずつのため、行末の \（PowerShell はバッククォート）で分けた行は、つないだ形も並べる。
+# 元の形も残すのは、つなぐことで当たらなくなる形を作らないため
+joined=${command//$'\r'/}
+joined=${joined//\\$'\n'/}
+joined=${joined//\`$'\n'/ }
+text=$command$'\n'$joined
+
+# 照合には、引用符・バッククォート・\ を取り除いた文字列を使う。terraform "apply"・ap"ply"・\apply のように、シェルが同じ語にする形も止めるため。
+# -chdir の値を読んで除いた形も並べる。$tf は値を空白までしか読まず、-chdir="infra/My Project" apply を見逃すため
+unquote() { tr -d "\"'\`\\\\"; }
+normalized=$(printf '%s' "$text" | unquote; echo; printf '%s' "$text" | sed -E "s/terraform([\"']*[[:space:]]+-chdir=$val)+/terraform/g" | unquote)
 
 # terraform を呼ばないコマンドは素通りさせる
-printf '%s' "$normalized" | grep -qE "$tf" || exit 0
+grep -qE "$tf" <<<"$normalized" || exit 0
+
+# 理由に入れるコマンドは、先頭 1000 文字までにする。長すぎると jq --arg が失敗し、止められないため
+shown=$command
+if [ "${#command}" -gt 1000 ]; then
+  shown="${command:0:1000} …（${#command} 文字のうち、先頭 1000 文字までを示した）"
+fi
 
 # 理由を添えて実行を止める
 deny() {
@@ -69,26 +91,26 @@ deny_patterns=(
 )
 
 for p in "${deny_patterns[@]}"; do
-  if printf '%s' "$normalized" | grep -qE "${tf}${p}${end}"; then
-    deny "Terraform でインフラや state を変えるコマンドは、人が実行する: $command
+  if grep -qE "${tf}${p}${end}" <<<"$normalized"; then
+    deny "Terraform でインフラや state を変えるコマンドは、人が実行する: $shown
 Claude は terraform plan -out=tfplan までを行い、plan の結果を示して、人に terraform apply tfplan を頼むこと。"
   fi
 done
 
 # init で state を別の backend へ移すと、移す先を誤ったときに state が失われる
-if printf '%s' "$normalized" | grep -qE "${tf}init${end}" &&
-  printf '%s' "$normalized" | grep -qE '[[:space:]]-(migrate-state|force-copy)([[:space:]=;&|()<>]|$)'; then
-  deny "state を移す terraform init は、人が実行する: $command"
+if grep -qE "${tf}init${end}" <<<"$normalized" &&
+  grep -qE '[[:space:]]-(migrate-state|force-copy)([[:space:]=;&|()<>]|$)' <<<"$normalized"; then
+  deny "state を移す terraform init は、人が実行する: $shown"
 fi
 
 # plan は保存して、人が中身を確かめた plan だけを apply する。-target は一部だけを反映し、設定と実際のずれに気づけなくなる
-if printf '%s' "$normalized" | grep -qE "${tf}plan${end}"; then
-  if printf '%s' "$normalized" | grep -qE '[[:space:]]-target(=|[[:space:]])'; then
-    deny "terraform plan で -target を使わない: $command
+if grep -qE "${tf}plan${end}" <<<"$normalized"; then
+  if grep -qE '[[:space:]]-target(=|[[:space:]])' <<<"$normalized"; then
+    deny "terraform plan で -target を使わない: $shown
 一部だけを反映すると、設定と実際のずれに気づけなくなる。復旧などの例外の場面では、人が実行する。"
   fi
-  if ! printf '%s' "$normalized" | grep -qE '[[:space:]]-out(=|[[:space:]])'; then
-    deny "terraform plan は -out=tfplan で plan を保存すること: $command
+  if ! grep -qE '[[:space:]]-out(=|[[:space:]])' <<<"$normalized"; then
+    deny "terraform plan は -out=tfplan で plan を保存すること: $shown
 例: terraform plan -out=tfplan"
   fi
 fi
@@ -96,8 +118,8 @@ fi
 # workspace の切り替えはインフラを変えないが、誤った workspace のまま plan すると別の環境の plan ができる。
 # workspace で環境を分けている既存の構成では plan に要るため、止めずに承認を求める。
 # 同じコマンドの中の止める操作を先に判定するため、最後に置く
-if printf '%s' "$normalized" | grep -qE "${tf}workspace[[:space:]]+select${end}"; then
-  jq -n --arg reason "terraform workspace を切り替える: $command
+if grep -qE "${tf}workspace[[:space:]]+select${end}" <<<"$normalized"; then
+  jq -n --arg reason "terraform workspace を切り替える: $shown
 切り替え先が、作業する環境の workspace かを確かめてから承認すること。" '{
   hookSpecificOutput: {
       hookEventName: "PreToolUse",

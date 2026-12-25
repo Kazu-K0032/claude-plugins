@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PowerShell のオプションの略形（recu）と、Claude Code のツール呼び出しの ID の接頭辞（toolu）を、スペルチェックが誤字とみなさないようにする
-# cspell:ignore recu toolu
+# PowerShell・git・rm のオプションの略形（recu・forc）と、Claude Code のツール呼び出しの ID の接頭辞（toolu）を、スペルチェックが誤字とみなさないようにする
+# cspell:ignore recu forc toolu
 # guard-destructive.sh のテスト。止めるべき入力が承認に回り、通すべき入力が素通りすることを、両方向で確かめる。
 # 止める側だけを見ると、ガードが広がりすぎても気づけず、通す側だけを見ると、見逃しに気づけないため。
 # plugin-checks.yml の check ジョブが流す。手元では .claude/skills/marketplace-update/SKILL.md の手順 6 のとおりに流す。
@@ -101,6 +101,16 @@ add() {
   labels+=("$3")
   inputs+=("{\"command\":\"$(json_string "$3")\"}")
 }
+# 長いコマンド。$1 = 期待、$2 = ツール名、$3 = 短いコマンド、$4 = 次の行に続ける文字列、$5 = 続けた文字列の説明
+add_long() {
+  expects+=("$1")
+  tools+=("$2")
+  labels+=("$3（次の行に $5）")
+  inputs+=("{\"command\":\"$(json_string "$3"$'\n'"$4")\"}")
+}
+# 長いコマンドに続ける文字列。短いと、直す前のフックでも止まることがあり、直ったかを見分けられないため
+long_echo=$(printf 'echo %05d long-command\n' $(seq 6000))
+long_x=$(head -c 100000 /dev/zero | tr '\0' x)
 # コマンドを持たない入力。$1 = 期待、$2 = ツール名、$3 = 表示名、$4 = tool_input の JSON
 add_raw() {
   expects+=("$1")
@@ -191,6 +201,47 @@ add ask Bash 'git config --edit;echo done'
 add ask PowerShell 'Remove-Item build -Recurse;echo done'
 add ask PowerShell '(Remove-Item a.txt -Force)'
 add ask PowerShell 'Remove-Item build -Recurse:$true;echo done'
+# 止める：オプションの位置を変えた形
+add ask Bash 'git reset -q --hard'
+add ask Bash 'git reset --quiet --hard HEAD~1'
+add ask Bash 'git clean -d -f'
+add ask Bash 'git clean --force'
+add ask Bash 'git clean -x -d -f'
+# 止める：git とサブコマンドの間のオプションの値に、空白・$( ) を含む形
+add ask Bash 'git -C "/p/My Project" reset --hard'
+add ask Bash "git -C '/p/My Project' checkout -f"
+add ask Bash 'git -c user.name="A B" clean -fd'
+add ask Bash 'git -C "My Project" push --force'
+add ask Bash 'git -C "My Project" checkout -- config'
+add ask Bash 'git -C "$(git rev-parse --show-toplevel)" reset --hard'
+# 止める：git とサブコマンドの間の、一覧に無いオプション
+add ask Bash 'git --no-advice reset --hard'
+add ask Bash 'git --exec-path=/x clean -f'
+# 止める：行末の \（PowerShell はバッククォート）で行を分けた形
+add ask Bash $'git reset \\\n--hard'
+add ask Bash $'git clean \\\n-fd'
+add ask Bash $'rm \\\n-rf build'
+add ask Bash $'git re\\\nset --hard'
+add ask PowerShell $'Remove-Item x `\n-Recurse'
+# 止める：ブランチを強制上書き・削除する push
+add ask Bash 'git push origin +main'
+add ask Bash 'git push origin :old-branch'
+add ask Bash 'git push --mirror'
+add ask Bash 'git push --delete origin x'
+add ask Bash 'git push -d origin x'
+add ask Bash 'git push --prune origin'
+add ask Bash 'git push --force-w origin main'
+add ask Bash 'bash -c "git push origin +main"'
+# 止める：長いオプションの省略形
+add ask Bash 'rm --rec build'
+add ask Bash 'rm --forc a.txt'
+add ask Bash 'git reset --har'
+add ask Bash 'git checkout --forc main'
+add ask Bash 'git switch --discard main'
+# 止める：長いコマンド
+add_long ask Bash 'git reset --hard' "$long_x" 'x を 10 万文字'
+add_long ask Bash 'git reset --hard' "$long_echo" 'echo を 6000 行'
+add_long ask Bash 'rm -rf build' "$long_echo" 'echo を 6000 行'
 
 # 通す：読むだけの git・ブランチの切り替え・通常の push
 add pass Bash 'git status'
@@ -228,6 +279,16 @@ add pass Bash 'git restore-mtime'
 add pass PowerShell 'Remove-Item a.txt;echo -Force'
 add pass PowerShell 'Remove-Item a.txt; Get-ChildItem -Recurse'
 add pass PowerShell '(Remove-Item a.txt)'
+# 通す：git とサブコマンドの間にオプションがある、読むだけの git・通常の push
+add pass Bash 'git --no-pager log --grep restore'
+add pass Bash 'git -C repo show HEAD -- restore'
+add pass Bash 'git -C "My Project" log -- config src'
+add pass Bash 'git -C "My Project" status'
+add pass Bash 'git push origin HEAD:main'
+add pass Bash 'git push --dry-run origin main'
+add pass Bash 'git reset --soft HEAD~1'
+add pass Bash 'git clean -n -d'
+add_long pass Bash 'git status' "$long_echo" 'echo を 6000 行'
 # 通す：Monitor（コマンドあり・コマンドの無い WebSocket）
 add pass Monitor 'tail -f app.log'
 add_raw pass Monitor 'Monitor の WebSocket（コマンドなし）' '{"ws":{"url":"wss://events.example.com/stream"},"description":"deploy events","timeout_ms":300000}'

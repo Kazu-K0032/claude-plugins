@@ -27,24 +27,37 @@ trap 'ask_fallback "判定の途中で失敗した"' ERR
 # jq が無いときは、"command" の文字列を sed で取り出し、当たったものだけ承認に回す。全コマンドで承認を求めると、確かめずに承認する癖がつくため。
 # JSON 全体に当てると、末尾のオプション（rm a.txt -rf）の後ろに JSON の閉じ括弧が続いて当たらず、ほかの項目にも当たるため、取り出してから当てる。
 # 取り出せないときは、JSON 全体に当てる。判定できないときは止める側に倒すため。
-# JSON の中では改行・タブが \n・\t と書かれ、直後の語とつながるため、空白に戻してから当てる
+# JSON の中では改行・タブが \n・\t と書かれ、直後の語とつながるため、空白に戻してから当てる。
+# 照合は 1 行ずつのため、行末の \（PowerShell はバッククォート）で分けた行は、つないだ形も並べる。
+# 元の形も残すのは、つなぐことで当たらなくなる形を作らないため
 input=$(cat)
 if command -v jq >/dev/null 2>&1; then
   command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
   [ -z "$command" ] && exit 0
+  joined=${command//$'\r'/}
+  joined=${joined//\\$'\n'/}
+  joined=${joined//\`$'\n'/ }
+  text=$command$'\n'$joined
 else
   command=$(printf '%s' "$input" | sed -nE 's/.*"command"[[:space:]]*:[[:space:]]*"(([^"\]|[\].)*)".*/\1/p')
   if [ -z "$command" ]; then
     command=$input
   fi
-  command=$(printf '%s' "$command" | sed 's/\\[nrt]/ /g')
+  # JSON の中では、行末の \ と改行は \\\n と書かれる
+  command=$(printf '%s\n%s' "$command" "$(printf '%s' "$command" | sed 's/\\\\\\n//g')" | sed 's/\\[nrt]/ /g')
+  text=$command
 fi
 
-# 照合には、引用符・バッククォート・\ を取り除いた文字列を使う。rm "-rf"・"rm" -rf・r\m のように、シェルが同じ語にする形も検出するため
-normalized=$(printf '%s' "$command" | tr -d "\"'\`\\\\")
-# git とサブコマンドの間に置けるオプション（-C <場所>・-c <設定>・--git-dir=<場所>・--no-pager など）を除く。
-# git -C . restore のように挟むと、git restore の形のパターンに当たらず、確認なしで通るため
-normalized=$(printf '%s' "$normalized" | sed -E 's/(^|[^[:alnum:]_-])[Gg][Ii][Tt](([[:space:]]+(-C|-c|--git-dir|--work-tree|--namespace|--config-env)([[:space:]]+|=)[^[:space:];&|]+)|([[:space:]]+(-p|-P|--paginate|--no-pager|--bare|--no-replace-objects|--no-optional-locks|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs)))+([[:space:]]|$)/\1git\8/g')
+# 照合には、引用符・バッククォート・\ を取り除いた文字列を使う。rm "-rf"・"rm" -rf・r\m のように、シェルが同じ語にする形も検出するため。
+# git とサブコマンドの間に置けるオプション（-C <場所>・-c <設定>・--git-dir=<場所>・--no-pager など）は除く。
+# git -C . restore のように挟むと、git restore の形のパターンに当たらず、確認なしで通るため。
+# オプションの値は、引用符で囲んだ空白・$( ) の中の空白も、値の一部として読む。git -C "My Project" reset --hard を見逃さないため。
+# 引用符を除く前と後の両方で除く。前に除くと引用符で囲んだ値を読め、後に除くと git" -C ... のように引用符で分けた形を読めるため
+val="(\\\\*\"[^\"]*\"|'[^']*'|\\\$\\([^()]*\\)|\\\\.|[^[:space:];&|\"'\\\\])+"
+git_opts="(^|[^[:alnum:]_-])[Gg][Ii][Tt][\"']*([[:space:]]+((-C|-c|--git-dir|--work-tree|--namespace|--config-env|--attr-source)([[:space:]]+|=)$val|-[pP]|--[a-z][a-z-]*(=$val)?))+"
+strip_opts() { sed -E "s/$git_opts/\\1git/g"; }
+unquote() { tr -d "\"'\`\\\\"; }
+normalized=$(printf '%s' "$text" | unquote | strip_opts; echo; printf '%s' "$text" | strip_opts | unquote)
 
 # オプションは語として当てる。語の途中で当てると、ブランチ名（issues/12-fix-typo）にも当たるため。
 # 語の終わりは、空白・行末のほか ; & | ( ) < > でも区切る。rm -rf;echo や (git push --force) を見逃さないため。
@@ -55,35 +68,45 @@ end_ps='([[:space:]:;&|()<>]|$)'
 # リダイレクト（2>&1・&>log）の & は越えて探す。rm 2>&1 -rf build を見逃さないため
 pre='(([^;&|]|>&|&>)*[[:space:]])?'
 
+# git・rm は、長いオプションを先頭の数文字に略せる（--forc・--har など）ため、略した形も含める
 patterns=(
 # -r・-R・-f（--recursive・--force）のどれかが付いた rm。再帰削除・強制削除はファイル復元ができない
-'(^|[^[:alnum:]_-])rm[[:space:]]+'"$pre"'(-[a-zA-Z]*[rRf][a-zA-Z]*|--recursive|--force)'"$end"
+'(^|[^[:alnum:]_-])rm[[:space:]]+'"$pre"'(-[a-zA-Z]*[rRf][a-zA-Z]*|--r[a-z]*|--f[a-z]*)'"$end"
 # PowerShell の Remove-Item と、その別名（ri・del・erase・rd・rmdir）に -Recurse・-Force が付いたもの。
 # PowerShell はオプションを先頭の数文字に略せる（-r・-fo など）ため、略した形も含める。-Recurse:$true の形も当たる
 # 略した形の recu・forc は辞書に無い語のため、PR のスペルチェック（cspell）が誤字として出す。検出から外す。cspell:ignore recu forc
 '(^|[^[:alnum:]_-])(remove-item|ri|del|erase|rd|rmdir)[[:space:]]+'"$pre"'-(r|re|rec|recu|recur|recurs|recurse|fo|for|forc|force)'"$end_ps"
 # ステージング・ワーキングツリーをコミットに強制リセットする。未コミット変更が消える
-'git[[:space:]]+reset[[:space:]]+--hard'
+'git[[:space:]]+reset[[:space:]]+'"$pre"'--ha[a-z]*'"$end"
 # 未コミットの変更を作業ツリーから戻す。消した変更は履歴に残らず、戻せない。
 # ブランチを切り替えるだけの checkout・switch は当てない。ファイル名だけを渡す形（git checkout a.txt）はブランチ名と見分けられず、当たらない。
 # restore は --staged だけの形（ステージから外すだけ）も当たる
-'git[[:space:]]+checkout[[:space:]]+'"$pre"'(--|\.|-[a-zA-Z]*f[a-zA-Z]*|--force)'"$end"
-'git[[:space:]]+switch[[:space:]]+'"$pre"'(-[a-zA-Z]*f[a-zA-Z]*|--force|--discard-changes)'"$end"
+'git[[:space:]]+checkout[[:space:]]+'"$pre"'(--|\.|-[a-zA-Z]*f[a-zA-Z]*|--f[a-z]*)'"$end"
+'git[[:space:]]+switch[[:space:]]+'"$pre"'(-[a-zA-Z]*f[a-zA-Z]*|--f[a-z]*|--di[a-z-]*)'"$end"
 'git[[:space:]]+restore'"$end"
 # Git の設定を書き換える。core.hooksPath などで、フックを外せる。Edit(./.git/**) の deny は git コマンドに効かないため、ここで見る。
 # 値を書く形（キーと値の 2 つを渡す）と、消す・足す・開いて直すオプションに当てる。読むだけの形（git config user.name）は当てない
 'git[[:space:]]+config([[:space:]]+-[^[:space:];&|]+)*[[:space:]]+[^-[:space:];&|][^[:space:];&|]*[[:space:]]+[^-[:space:];&|]'
 'git[[:space:]]+config[[:space:]]+'"$pre"'(--unset|--unset-all|--add|--replace-all|--edit|-e|--rename-section|--remove-section)'"$end"
 # 未追跡ファイルを強制削除する。-f で復元できないファイルが消える
-'git[[:space:]]+clean[[:space:]]+-[a-zA-Z]*f'
-# リモートブランチを強制上書きする。他者のコミットや履歴が失われる
-'git[[:space:]]+push[[:space:]]+'"$pre"'(-[a-zA-Z]*f[a-zA-Z]*|--force|--force-with-lease(=[^[:space:];&|()<>]*)?)'"$end"
+'git[[:space:]]+clean[[:space:]]+'"$pre"'(-[a-zA-Z]*f[a-zA-Z]*|--f[a-z]*)'"$end"
+# リモートブランチを強制上書きする・消す。他者のコミットや履歴が失われる。
+# -d・--delete はブランチを消し、--mirror・--prune は手元に無いブランチを消す
+'git[[:space:]]+push[[:space:]]+'"$pre"'(-[a-zA-Z]*[fd][a-zA-Z]*|--for[a-z-]*(=[^[:space:];&|()<>]*)?|--de[a-z]*|--m[a-z]*|--pru[a-z]*)'"$end"
+# +main は強制上書き、:old-branch はブランチを消す refspec
+'git[[:space:]]+push[[:space:]]+'"$pre"'[+:][^[:space:];&|()<>]'
 )
 
+# 照合は、パイプにせずヒアストリングで渡す。grep が一致した時点で終わると printf が失敗し、pipefail でパイプ全体が失敗になり、長いコマンドを見逃すため
 for p in "${patterns[@]}"; do
-if printf '%s' "$normalized" | grep -qiE "$p"; then
+if grep -qiE "$p" <<<"$normalized"; then
     command -v jq >/dev/null 2>&1 || ask_fallback "jq が無く、JSON から簡易に取り出したコマンドで判定した。破壊的な操作の可能性がある"
-    jq -n --arg cmd "$command" '{
+    # 理由に入れるコマンドは、先頭 1000 文字までにする。長すぎると jq --arg が失敗し、理由を返せないため
+    shown=$command
+    if [ "${#command}" -gt 1000 ]; then
+      shown="${command:0:1000} …（${#command} 文字のうち、先頭 1000 文字までを示した）"
+    fi
+    jq -n --arg cmd "$shown" '{
     hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision: "ask",

@@ -8,7 +8,7 @@
 # 使い方: test-guard-terraform.sh <フックのパス>...
 # 経路: jq があれば、通常の PATH と、jq を隠した PATH の両方で動かす。jq が無ければ、jq なしの経路だけを動かす
 # 判定: deny・ask = 終了コード 0 で permissionDecision がその値。pass = 終了コード 0 で出力が空。
-#   jq なしの経路では、terraform の語を含むコマンドは「終了コード 2」（判定できず止める）、含まないコマンドは pass を期待する
+#   jq なしの経路では、terraform の語を含むコマンド（行末の \ をつないだ形で見る）は「終了コード 2」（判定できず止める）、含まないコマンドは pass を期待する
 # 終了コード: 0 = 全件が期待どおり、1 = 期待と違うものがある（引数の誤りを含む）
 
 set -uo pipefail
@@ -95,19 +95,32 @@ decision_is() {
 expects=()
 tools=()
 labels=()
+commands=()
 inputs=()
 # $1 = 期待、$2 = ツール名、$3 = コマンド
 add() {
   expects+=("$1")
   tools+=("$2")
   labels+=("$3")
+  commands+=("$3")
   inputs+=("{\"command\":\"$(json_string "$3")\"}")
+}
+# 長いコマンド。短いコマンドの次の行に、echo を 6000 行（約 140KB）続ける。
+# 短いと、直す前のフックでも止まることがあり、直ったかを見分けられないため。$1 = 期待、$2 = ツール名、$3 = 短いコマンド
+long_tail=$(printf '\necho %05d long-command' $(seq 6000))
+add_long() {
+  expects+=("$1")
+  tools+=("$2")
+  labels+=("$3（次の行に echo を 6000 行）")
+  commands+=("$3$long_tail")
+  inputs+=("{\"command\":\"$(json_string "$3$long_tail")\"}")
 }
 # コマンドを持たない入力。$1 = 期待、$2 = ツール名、$3 = 表示名、$4 = tool_input の JSON
 add_raw() {
   expects+=("$1")
   tools+=("$2")
   labels+=("$3")
+  commands+=("")
   inputs+=("$4")
 }
 
@@ -128,6 +141,17 @@ add deny Bash 'terraform init -migrate-state;echo done'
 add deny Bash 'terraform plan'
 add deny Bash 'terraform plan;echo done'
 add deny Bash 'terraform plan -target=module.vpc -out=tfplan'
+# 止める：長いコマンド
+add_long deny Bash 'terraform apply tfplan'
+# 止める：行末の \（PowerShell はバッククォート）で行を分けた形
+add deny Bash $'terraform \\\napply tfplan'
+add deny Bash $'terraform state \\\nrm aws_s3_bucket.logs'
+add deny Bash $'terra\\\nform apply tfplan'
+add deny PowerShell $'terraform `\napply tfplan'
+# 止める：-chdir の値に空白・$( ) を含む形
+add deny Bash 'terraform -chdir="infra/My Project" apply'
+add deny Bash "terraform -chdir='infra/My Project' apply"
+add deny Bash 'terraform -chdir=$(git rev-parse --show-toplevel)/infra apply'
 
 # 通す：実行してよいコマンド・サブコマンドに似た語が、シェルの記号の後ろのほかのコマンドにある形
 add pass Bash 'terraform fmt -recursive'
@@ -138,6 +162,10 @@ add pass Bash 'terraform plan -out=tfplan'
 add pass Bash 'terraform plan -out=tfplan;echo done'
 add pass Bash 'terraform fmt;echo apply'
 add pass Bash 'terraform state list|grep rm'
+# 通す：行を分けた正しい形・長いコマンド・-chdir の値に空白を含む正しい形
+add pass Bash $'terraform plan \\\n-out=tfplan'
+add_long pass Bash 'terraform plan -out=tfplan'
+add pass Bash 'terraform -chdir="infra/My Project" plan -out=tfplan'
 # 通す：terraform を呼ばないコマンド（jq なしの経路でも素通りする）
 add pass Bash 'git status'
 add pass Bash 'ls -la infra'
@@ -156,7 +184,8 @@ for mode in "${modes[@]}"; do
       label=${labels[$i]//$'\n'/\\n}
       expected=${expects[$i]}
       if [ "$mode" = no-jq ]; then
-        case ${labels[$i]} in
+        joined=${commands[$i]//\\$'\n'/}
+        case $joined in
           *terraform*) expected="終了コード 2" ;;
           *) expected=pass ;;
         esac

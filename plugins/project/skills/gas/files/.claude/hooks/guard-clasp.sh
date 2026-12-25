@@ -13,21 +13,39 @@ set -Eeuo pipefail
 # clasp を呼ぶコマンドかもしれないのに判定できないときは、止める。exit 2 以外で失敗すると、Claude Code は操作をそのまま進めるため
 trap 'echo "guard-clasp.sh が判定できなかったため止めた（jq が無い、など）。jq を入れるか、人に実行を頼むこと。" >&2; exit 2' ERR
 
+# 照合は、パイプにせずヒアストリングで渡す。grep が一致した時点で終わると printf が失敗し、pipefail でパイプ全体が失敗になり、長いコマンドを見逃すため
+
 # clasp の語が入力のどこにも無ければ、jq を使わずに素通りさせる。jq が無い環境で、clasp と関係ないコマンドまで止めないため。
-# JSON の中では改行・タブが \n・\t と書かれるため、その直後の clasp も拾う。cl"asp" のような形も拾うため、引用符と \ を取り除いた入力でも見る
+# JSON の中では改行・タブが \n・\t と書かれるため、その直後の clasp も拾う。cl"asp" のような形も拾うため、引用符と \ を取り除いた入力でも見る。
+# cl\<改行>asp のように行末の \ で分けた形も拾うため、JSON の中の \\\n（行末の \ と改行）を消した入力も並べる
 input=$(cat)
-printf '%s' "$input" | grep -qE '(^|[^[:alnum:]_-]|\\[nrt])clasp([^[:alnum:]_-]|$)' ||
-  printf '%s' "$input" | tr -d "\"'\\\\" | grep -qE '(^|[^[:alnum:]_-])clasp([^[:alnum:]_-]|$)' || exit 0
+entry=$input$'\n'${input//\\\\\\n/}
+entry_unquoted=$(tr -d "\"'\\\\" <<<"$entry")
+grep -qE '(^|[^[:alnum:]_-]|\\[nrt])clasp([^[:alnum:]_-]|$)' <<<"$entry" ||
+  grep -qE '(^|[^[:alnum:]_-])clasp([^[:alnum:]_-]|$)' <<<"$entry_unquoted" || exit 0
 
 # 渡された JSON からコマンド文字列を取り出し、コマンドが無ければ即座に素通りさせる。Monitor の WebSocket を見張る形には、コマンドが無い
 command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
 [ -z "$command" ] && exit 0
 
-# 照合には、引用符と \ を取り除いた文字列を使う。clasp "push"・p"ush"・\push のように、シェルが同じ語にする形も止めるため
-normalized=$(printf '%s' "$command" | tr -d "\"'\\\\")
+# 照合は 1 行ずつのため、行末の \（PowerShell はバッククォート）で分けた行は、つないだ形も並べる。
+# 元の形も残すのは、つなぐことで当たらなくなる形を作らないため
+joined=${command//$'\r'/}
+joined=${joined//\\$'\n'/}
+joined=${joined//\`$'\n'/ }
+text=$command$'\n'$joined
+
+# 照合には、引用符・バッククォート・\ を取り除いた文字列を使う。clasp "push"・p"ush"・\push のように、シェルが同じ語にする形も止めるため
+normalized=$(tr -d "\"'\`\\\\" <<<"$text")
 
 # clasp を呼ばないコマンドは素通りさせる
-printf '%s' "$normalized" | grep -qE '(^|[^[:alnum:]_-])clasp([^[:alnum:]_-]|$)' || exit 0
+grep -qE '(^|[^[:alnum:]_-])clasp([^[:alnum:]_-]|$)' <<<"$normalized" || exit 0
+
+# 理由に入れるコマンドは、先頭 1000 文字までにする。長すぎると jq --arg が失敗し、止められないため
+shown=$command
+if [ "${#command}" -gt 1000 ]; then
+  shown="${command:0:1000} …（${#command} 文字のうち、先頭 1000 文字までを示した）"
+fi
 
 # clasp と、サブコマンドの前に置けるオプション（-P <ディレクトリ>・--user <名前> など）までに当たる正規表現。
 # 同じコマンドの区切り（; & |）は越えない。別のコマンドの単語に当たらないようにするため
@@ -68,8 +86,8 @@ deny_patterns=(
 
 for p in "${deny_patterns[@]}"; do
   # サブコマンドの直後が英数字・_・- でなければ当てる。bash -c 'clasp push'; ls のように、区切りが続く形も止めるため
-  if printf '%s' "$normalized" | grep -qE "${clasp}${p}([^[:alnum:]_-]|$)"; then
-    deny "clasp で Apps Script 側へ反映・取り込み・認証をするコマンドは、人が実行する: $command
+  if grep -qE "${clasp}${p}([^[:alnum:]_-]|$)" <<<"$normalized"; then
+    deny "clasp で Apps Script 側へ反映・取り込み・認証をするコマンドは、人が実行する: $shown
 Claude はコードの編集までを行い、人に clasp push などの実行を頼むこと。"
   fi
 done
