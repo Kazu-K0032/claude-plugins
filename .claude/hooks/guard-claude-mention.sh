@@ -35,11 +35,14 @@ comment_re='gh[[:space:]]+((issue|pr)[[:space:]]+comment|api[[:space:]].*(commen
 # 起動語。後ろに英数字・_・- が続くもの（@claude-bot など）は、別の名前のため当てない
 mention_re='@claude([^[:alnum:]_-]|$)'
 
+# 照合は、パイプにせずヒアストリングで渡す。grep が一致した時点で終わると printf が失敗し、pipefail でパイプ全体が失敗になり、長いコマンドを見逃すため
 input=$(cat)
 
-# jq が無いと取り出せないため、JSON 全体を見る。コメントを書くコマンドに見えるときだけ承認に回す
+# jq が無いと取り出せないため、JSON 全体を見る。コメントを書くコマンドに見えるときだけ承認に回す。
+# gh issue \<改行>comment のように行末の \ で分けた形も拾うため、JSON の中の \\\n（行末の \ と改行）を消した入力も並べる
 if ! command -v jq >/dev/null 2>&1; then
-  if printf '%s' "$input" | grep -qiE "$comment_re"; then
+  entry=$input$'\n'${input//\\\\\\n/}
+  if grep -qiE "$comment_re" <<<"$entry"; then
     ask_fallback "jq が無く、コマンドを取り出せなかった"
   fi
   exit 0
@@ -47,10 +50,16 @@ fi
 
 command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
 [ -z "$command" ] && exit 0
-printf '%s' "$command" | grep -qiE "$comment_re" || exit 0
+# 照合は 1 行ずつのため、行末の \（PowerShell はバッククォート）で分けた行は、つないだ形も並べる。
+# 元の形も残すのは、つなぐことで当たらなくなる形を作らないため
+joined=${command//$'\r'/}
+joined=${joined//\\$'\n'/}
+joined=${joined//\`$'\n'/ }
+text=$command$'\n'$joined
+grep -qiE "$comment_re" <<<"$text" || exit 0
 
 # コマンドに直接書いた本文（--body・-b・ヒアドキュメントなど）
-if printf '%s' "$command" | grep -qiE "$mention_re"; then
+if grep -qiE "$mention_re" <<<"$text"; then
   deny "コマンド"
 fi
 
