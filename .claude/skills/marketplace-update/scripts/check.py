@@ -385,7 +385,7 @@ def check_deny_sync(repo):
         deny = json.loads(read(path)).get("permissions", {}).get("deny", [])
         denies[rel] = deny
         for rule in deny:
-            m = re.match(r"^Bash\(((?:git|gh)\b.*)\)$", rule)
+            m = re.match(r"^Bash\(((?:git|gh|bash|sh)\b.*)\)$", rule)
             if m and "PowerShell(%s)" % m.group(1) not in deny:
                 add("NG", "deny-powershell",
                     "%s: %s に組になる PowerShell(%s) が無い。Bash(...) の規則は PowerShell のツールには効かない（P1）"
