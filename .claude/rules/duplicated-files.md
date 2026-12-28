@@ -19,6 +19,9 @@ paths:
   - "plugins/project/skills/init-repo/files/.gitattributes"
   - ".claude/hooks/guard-destructive.sh"
   - "plugins/project/skills/init-repo/files/.claude/hooks/guard-destructive.sh"
+  - "plugins/project/skills/terraform/files/.claude/hooks/guard-terraform.sh"
+  - "plugins/project/skills/gas/files/.claude/hooks/guard-clasp.sh"
+  - ".claude/hooks/guard-claude-mention.sh"
   - ".github/workflows/label-pr-by-title.yml"
   - "plugins/project/skills/init-repo/files/.github/workflows/label-pr-by-title.yml"
   - ".github/workflows/plugin-checks.yml"
@@ -57,6 +60,8 @@ paths:
 - zizmor の版（`pipx run zizmor==<版>`）：`plugins/project/skills/init-repo/files/.github/workflows/pr-checks.yml` と `.github/workflows/plugin-checks.yml`。Dependabot は `run:` の版を上げないため、手で上げる
 - `rate-limits.json` の形と書き方：`plugins/config/skills/setup-global/scripts/statusline.js`（書く側）と、`plugins/aidd/references/audit-usage.md`・`plugins/aidd/scripts/rate-limit-watch.js`（読む側）。プラグインをまたいでファイルでやり取りするため、片方だけ変えると監視が値を読めなくなる
 - 小さいファイルの束ね方（`BATCH`）：`plugins/aidd/workflows/harness-audit-run.js` と `plugins/aidd/workflows/code-audit-run.js`。Workflow は自己完結で import できないため、同じ値を写して持つ。片方だけ変えると、2 つの監査で見込みの体数と費用の目安がずれる
+- オプションの値を読む式（`paren`・`val`）と、語の終わりの文字（`end`）：`guard-destructive.sh`（上の表の組）と `plugins/project/skills/terraform/files/.claude/hooks/guard-terraform.sh`。フックは 1 ファイルずつ配り、共通の処理を読み込めないため、同じ式を写して持つ。片方だけ直すと、もう片方に同じ見逃しが残る
+- 行末の `\`・バッククォートで分けた行をつなぐ処理（`joined`）：上の 2 つと、`plugins/project/skills/gas/files/.claude/hooks/guard-clasp.sh`・`.claude/hooks/guard-claude-mention.sh`。理由は同じ
 
 ## 組の片方を編集したとき
 
