@@ -79,7 +79,7 @@ WARN を 1 件ずつ直す。直し方と、残してよい場合は、`ng-warn.
 
 ### 6. マニフェストを検証し、テストを動かす
 
-マーケットプレイスと、スキルが同梱する mod を検証し、mod・`gas` のひな形・フックのテストを動かす。mod はマーケットプレイスのプラグインではなく `claude plugin validate .` では読まれないため、mod のフォルダを直接渡す。
+マーケットプレイスと、スキルが同梱する mod を検証し、テストを動かす。
 
 ```bash
 MOD=plugins/config/skills/mod-output-customize/files/mod-output-customize
@@ -89,7 +89,10 @@ claude plugin test "$MOD"
 node --test plugins/project/skills/gas/files/tests/*.test.js
 bash .github/scripts/test-guard-destructive.sh .claude/hooks/guard-destructive.sh plugins/project/skills/init-repo/files/.claude/hooks/guard-destructive.sh
 bash .github/scripts/test-guard-terraform.sh plugins/project/skills/terraform/files/.claude/hooks/guard-terraform.sh
+bash .github/scripts/test-commit-batch.sh plugins/aidd/skills/commit/scripts/commit-batch.sh
 ```
+
+最後の行はコミットするため、利用者に頼む（P1）。
 
 ### 7. コミットを利用者に任せる
 
@@ -111,7 +114,7 @@ bash .github/scripts/test-guard-terraform.sh plugins/project/skills/terraform/fi
 ## 保守
 
 - 権限規則の仕様（`Edit()` と `Read()` だけが判定に使われること、deny → ask → allow の評価順、allow で deny の例外を作れないこと）は [Configure permissions](https://code.claude.com/docs/ja/permissions) が正典
-- mod は、テンプレート（`skills/<スキル名>/files/`）として同梱している
+- mod は、テンプレート（`skills/<スキル名>/files/`）として同梱している。`claude plugin validate .` では読まれないため、手順 6 でフォルダを直接渡す
 - `--strict`（警告も失敗にする）は、マーケットプレイスにだけ付ける。mod は情報の警告が出るため付けない
 - `claude plugin test` は、mod のテスト（`*.test.ts`・`*.test.tsx`）を、mod が動くのと同じ環境で動かす。mod（`hooks/hooks.json` の `modules`）の無いフォルダを渡すと失敗するため、手順 6 には mod のフォルダだけを並べる
 - 手順 2 の機械チェックと手順 6 のコマンドは、PR でも `.github/workflows/plugin-checks.yml` が動かす。CI は、`main` へ向けた PR と、リリースの Issue（`release.yml` から呼ぶとき）で `--base` を付ける

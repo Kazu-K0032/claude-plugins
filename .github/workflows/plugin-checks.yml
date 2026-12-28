@@ -89,6 +89,10 @@ jobs:
           bash .github/scripts/test-guard-terraform.sh \
             plugins/project/skills/terraform/files/.claude/hooks/guard-terraform.sh
 
+      - name: 一括コミットの本体のテスト
+        # aidd の commit が書く一括コミットの本体を、使い捨てのリポジトリ（mktemp -d）で実際にコミットして確かめる
+        run: bash .github/scripts/test-commit-batch.sh plugins/aidd/skills/commit/scripts/commit-batch.sh
+
   workflow-check:
     name: ワークフローの検査
     # 条件の理由は check ジョブと同じ

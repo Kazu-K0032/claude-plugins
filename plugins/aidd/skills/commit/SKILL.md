@@ -10,8 +10,8 @@ argument-hint: "[補足指示（任意。省略時はステージ済みの差分
 
 ステージ済みの差分と会話の経緯から、リポジトリのコミット規約に従ってコミットメッセージを提案し、`tmp.md` に書く。規約が無ければ、同梱の `commit-rule.md` に従う。
 
-- 外へ書き込むもの：プロジェクトルートの `tmp.md`。ファイルの中の変更を分けるときは、`tmp/<ブランチ名>/commit/` のパッチと、確かめに使う HEAD の中身の写し
-- 人がすること：`tmp.md` の手順でステージを整え、コミットする
+- 外へ書き込むもの：プロジェクトルートの `tmp.md`。`tmp/<ブランチ名>/commit/` の一括コミットのスクリプト・メッセージ・パッチ・HEAD の写し
+- 人がすること：`tmp.md` を確かめ、スクリプトか `tmp.md` の手順でコミットする
 
 ## 参照ファイル
 
@@ -19,6 +19,7 @@ argument-hint: "[補足指示（任意。省略時はステージ済みの差分
 | --- | --- |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/commit-rule.md` | 手順 5 でリポジトリの規約が見つからなかったとき、手順 7・8 で規約に無いことを補うとき（形式・commitlint の制約・type ごとの例） |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/output-format.md` | 手順 9 で `tmp.md` に書くとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/commit/batch-script.md`・`scripts/commit-batch.sh` | 手順 9 で、一括コミットのスクリプトを書くとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/checkpoint-draft.md` | 「以降の区切り」で、下書きを書くとき（`/aidd:commit` を打った会話の以降の区切りと、フックがこのファイルを指したとき） |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/split-within-file.md` | 手順 6 で、1 つのファイルの中の変更を別々のコミットに分けるとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/commit/ci-run-url.md` | 手順 7 で、CI の失敗を直すコミットに失敗した実行の URL を添えるとき |
@@ -32,8 +33,7 @@ argument-hint: "[補足指示（任意。省略時はステージ済みの差分
 ## 出力先
 
 - コミットメッセージ：プロジェクトルート直下の `tmp.md`
-- パッチ：`tmp/<ブランチ名>/commit/<ts>_<N>.patch`。ファイルの中の変更を分けるときだけ書く。`<ブランチ名>` は `git branch --show-current` で取り、`/` は `-` に置き換える（例：`issues/5-sample` → `issues-5-sample`。規約は `aidd` の `README.md` の「ブランチ名の `/` は `-` に置き換える」）。`<ts>` は `date +%Y%m%d_%H%M%S` で取る
-- 写し：`tmp/<ブランチ名>/commit/<ts>_base/<ファイルのパス>`。パッチが順に当たるかを確かめるため、分けるファイルの HEAD の中身を置く。`<ts>` はパッチと同じ
+- スクリプト・メッセージ・パッチ・写し：`tmp/<ブランチ名>/commit/`（形は `batch-script.md`・`split-within-file.md`）。`<ブランチ名>` は `git branch --show-current` で取り、`/` は `-` に置き換える（規約は `aidd` の `README.md` の「ブランチ名の `/` は `-` に置き換える」）。`<ts>` は `date +%Y%m%d_%H%M%S` で取り、1 回の下書きでそろえる
 
 手順 1 の前に、`tmp-ignore.md` で `tmp/`・`tmp.md` の除外を確かめる。
 
@@ -96,7 +96,11 @@ sh "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/check-symlinks.sh"
 
 ### 9. `tmp.md` に書く
 
-`output-format.md` の形で書く。既存の `tmp.md` があれば、上書きする前に必ず Read してから Write する（新規ならそのまま作る）。`tmp.md` が除外されていなければ、上書きの前に `tmp-ignore.md` のとおり聞く。書いた後に、手順 5 で使った規約（リポジトリの文書のパスか、同梱の規約か）を伝える。
+`output-format.md` の形で書く。既存の `tmp.md` があれば、上書きする前に必ず Read してから Write する（新規ならそのまま作る）。`tmp.md` が除外されていなければ、上書きの前に `tmp-ignore.md` のとおり聞く。
+
+`batch-script.md` に従い、一括コミットのスクリプトとメッセージを書き、`tmp.md` の冒頭に案内を置く（書かない場合は理由を 1 行）。
+
+書いた後に、同じ案内（または理由）と、手順 5 で使った規約（リポジトリの文書のパスか、同梱の規約か）を伝える。
 
 ## 以降の区切り
 
@@ -106,8 +110,9 @@ sh "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/check-symlinks.sh"
 
 - ❌ 以降の区切りで、直したファイル以外をステージに置くこと（`git add -A`・`git add .` を含む）
 - ❌ コミットを実行すること（メッセージは `tmp.md` に書くだけにする）
-- ❌ `git reset` と、`--check` の無い `git apply` を実行すること。パッチは書くだけにする。ステージを動かすのは、`tmp.md` の手順を実行する人のため
-- ❌ 書いたパッチと写しを消すこと。削除は禁止のため、`tmp/` を片付けるときに人がまとめて消す
+- ❌ 書いた一括コミットのスクリプトを実行すること（`--dry-run` も）。実行は人が行うため
+- ❌ `git reset` と、`--check` の無い `git apply` を実行すること。パッチは書くだけにする。ステージを動かすのは、`tmp.md` の手順かスクリプトを実行する人のため
+- ❌ 書いたスクリプト・メッセージ・パッチ・写しを消すこと。削除は禁止のため、`tmp/` を片付けるときに人がまとめて消す
 
 ## 保守
 
