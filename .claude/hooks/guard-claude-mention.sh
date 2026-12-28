@@ -39,9 +39,13 @@ mention_re='@claude([^[:alnum:]_-]|$)'
 input=$(cat)
 
 # jq が無いと取り出せないため、JSON 全体を見る。コメントを書くコマンドに見えるときだけ承認に回す。
-# gh issue \<改行>comment のように行末の \ で分けた形も拾うため、JSON の中の \\\n（行末の \ と改行）を消した入力も並べる
+# gh issue \<改行>comment のように行末の \（PowerShell はバッククォート）で分けた形も拾うため、JSON の中の \\\n（行末の \ と改行）を消し、
+# バッククォートと改行を空白にした入力も並べる。CRLF の \r は先に消す
 if ! command -v jq >/dev/null 2>&1; then
-  entry=$input$'\n'${input//\\\\\\n/}
+  joined=${input//\\r/}
+  joined=${joined//\\\\\\n/}
+  joined=${joined//\`\\n/ }
+  entry=$input$'\n'$joined
   if grep -qiE "$comment_re" <<<"$entry"; then
     ask_fallback "jq が無く、コマンドを取り出せなかった"
   fi

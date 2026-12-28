@@ -53,19 +53,21 @@ plain_file=$work_dir/plain.md
 printf '確認をお願いします。\n@claude\n' > "$mention_file"
 printf '確認をお願いします。\n' > "$plain_file"
 
-# JSON の文字列に入れるため、\・"・改行・タブをエスケープする
+# JSON の文字列に入れるため、\・"・改行（CR も）・タブをエスケープする
 json_string() {
   local s=$1
   s=${s//\\/\\\\}
   s=${s//\"/\\\"}
   s=${s//$'\n'/\\n}
+  s=${s//$'\r'/\\r}
   s=${s//$'\t'/\\t}
   printf '%s' "$s"
 }
 
-# Claude Code が PreToolUse のフックへ渡す形に近い入力を作る。$1 = ツール名、$2 = tool_input の JSON
+# Claude Code が PreToolUse のフックへ渡す形に近い入力を作る。$1 = ツール名、$2 = tool_input の JSON。
+# cwd は、本文のファイルを置いた一時フォルダにする。フックは、相対パスのファイルをこのフォルダから読むため
 make_input() {
-  printf '{"session_id":"00000000-0000-0000-0000-000000000000","transcript_path":"/home/user/.claude/projects/-home-user-project/00000000-0000-0000-0000-000000000000.jsonl","cwd":"/home/user/project","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_test"}' "$1" "$2"
+  printf '{"session_id":"00000000-0000-0000-0000-000000000000","transcript_path":"/home/user/.claude/projects/-home-user-project/00000000-0000-0000-0000-000000000000.jsonl","cwd":"%s","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_test"}' "$(json_string "$work_dir")" "$1" "$2"
 }
 
 # フックを動かし、結果（deny・ask・pass・終了コード・それ以外の説明）を返す。$1 = 経路、$2 = フック、$3 = 入力
@@ -138,15 +140,24 @@ add deny ask Bash 'gh pr comment 2 -b "@claude"'
 add deny ask PowerShell 'gh issue comment 1 --body "@claude"'
 add deny ask Bash 'gh api repos/o/r/issues/1/comments -f body="@claude"'
 add deny ask Bash "gh issue comment 1 --body-file $mention_file"
+# 止める：本文のファイルを、相対パス・body=@<ファイル>・$(cat <ファイル>) で渡す形
+add deny ask Bash 'gh issue comment 1 --body-file mention.md'
+add deny ask Bash 'gh api repos/o/r/issues/1/comments -F body=@mention.md'
+add deny ask Bash 'gh issue comment 1 --body "$(cat mention.md)"'
 # 止める：長いコマンド
 add_long deny ask Bash 'gh issue comment 1 --body "@claude 確認をお願いします"'
-# 止める：行末の \ で行を分けた形
+# 止める：行末の \（PowerShell はバッククォート）で行を分けた形・CRLF で分けた形
 add deny ask Bash $'gh issue \\\ncomment 1 --body "@claude"'
+add deny ask PowerShell $'gh issue `\ncomment 1 --body "@claude"'
+add deny ask Bash $'gh issue \\\r\ncomment 1 --body "@claude"'
+add deny ask PowerShell $'gh issue `\r\ncomment 1 --body "@claude"'
 
 # 通す：起動語を含まないコメント・別の名前・コメント以外の書き込み
 add pass ask Bash 'gh issue comment 1 --body "確認をお願いします"'
 add pass ask Bash 'gh issue comment 1 --body "@claude-bot は別の名前"'
 add pass ask Bash "gh issue comment 1 --body-file $plain_file"
+add pass ask Bash 'gh issue comment 1 --body-file plain.md'
+add pass ask Bash 'gh api repos/o/r/issues/1/comments -F body=@plain.md'
 add_long pass ask Bash 'gh issue comment 1 --body "確認をお願いします"'
 add pass pass Bash 'gh issue create --title x --body "@claude"'
 add pass pass Bash 'git status'
@@ -159,6 +170,7 @@ for mode in "${modes[@]}"; do
     echo "## 経路: $mode / フック: $hook"
     for i in "${!expects[@]}"; do
       label=${labels[$i]//$'\n'/\\n}
+      label=${label//$'\r'/\\r}
       expected=${expects[$i]}
       [ "$mode" = no-jq ] && expected=${expects_no_jq[$i]}
       actual=$(run_hook "$mode" "$hook" "$(make_input "${tools[$i]}" "${inputs[$i]}")")

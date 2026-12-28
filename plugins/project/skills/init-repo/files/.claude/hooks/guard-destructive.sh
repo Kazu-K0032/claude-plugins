@@ -51,9 +51,13 @@ fi
 # 照合には、引用符・バッククォート・\ を取り除いた文字列を使う。rm "-rf"・"rm" -rf・r\m のように、シェルが同じ語にする形も検出するため。
 # git とサブコマンドの間に置けるオプション（-C <場所>・-c <設定>・--git-dir=<場所>・--no-pager など）は除く。
 # git -C . restore のように挟むと、git restore の形のパターンに当たらず、確認なしで通るため。
-# オプションの値は、引用符で囲んだ空白・$( ) の中の空白も、値の一部として読む。git -C "My Project" reset --hard を見逃さないため。
+# オプションの値は、引用符・$( )・バッククォートの中の空白も、値の一部として読む。git -C "My Project" reset --hard を見逃さないため。
+# $( ) の入れ子は 3 段まで読む（paren）。バッククォートは組でだけ読む。1 つずつ読むと、次の組までの間のコマンドも値に入るため。
 # 引用符を除く前と後の両方で除く。前に除くと引用符で囲んだ値を読め、後に除くと git" -C ... のように引用符で分けた形を読めるため
-val="(\\\\*\"[^\"]*\"|'[^']*'|\\\$\\([^()]*\\)|\\\\.|[^[:space:];&|\"'\\\\])+"
+paren='\([^()]*\)'
+paren="\\(([^()]|$paren)*\\)"
+paren="\\(([^()]|$paren)*\\)"
+val="(\\\\*\"[^\"]*\"|'[^']*'|\\\$$paren|\`[^\`]*\`|\\\\.|[^[:space:];&|\"'\`\\\\])+"
 git_opts="(^|[^[:alnum:]_-])[Gg][Ii][Tt][\"']*([[:space:]]+((-C|-c|--git-dir|--work-tree|--namespace|--config-env|--attr-source)([[:space:]]+|=)$val|-[pP]|--[a-z][a-z-]*(=$val)?))+"
 strip_opts() { sed -E "s/$git_opts/\\1git/g"; }
 unquote() { tr -d "\"'\`\\\\"; }
@@ -76,8 +80,10 @@ patterns=(
 # PowerShell はオプションを先頭の数文字に略せる（-r・-fo など）ため、略した形も含める。-Recurse:$true の形も当たる
 # 略した形の recu・forc は辞書に無い語のため、PR のスペルチェック（cspell）が誤字として出す。検出から外す。cspell:ignore recu forc
 '(^|[^[:alnum:]_-])(remove-item|ri|del|erase|rd|rmdir)[[:space:]]+'"$pre"'-(r|re|rec|recu|recur|recurs|recurse|fo|for|forc|force)'"$end_ps"
-# ステージング・ワーキングツリーをコミットに強制リセットする。未コミット変更が消える
-'git[[:space:]]+reset[[:space:]]+'"$pre"'--ha[a-z]*'"$end"
+# ステージング・ワーキングツリーをコミットに強制リセットする。未コミット変更が消える。
+# 語の終わりは見ない。PowerShell の & {git reset --hard} のように、} や , が続く形も当てるため（git clean も同じ）。
+# --h だけでも --hard として動く。ヘルプを出すだけの --help は当てない
+'git[[:space:]]+reset[[:space:]]+'"$pre"'--h(a|[^[:alnum:]-]|$)'
 # 未コミットの変更を作業ツリーから戻す。消した変更は履歴に残らず、戻せない。
 # ブランチを切り替えるだけの checkout・switch は当てない。ファイル名だけを渡す形（git checkout a.txt）はブランチ名と見分けられず、当たらない。
 # restore は --staged だけの形（ステージから外すだけ）も当たる
@@ -89,7 +95,7 @@ patterns=(
 'git[[:space:]]+config([[:space:]]+-[^[:space:];&|]+)*[[:space:]]+[^-[:space:];&|][^[:space:];&|]*[[:space:]]+[^-[:space:];&|]'
 'git[[:space:]]+config[[:space:]]+'"$pre"'(--unset|--unset-all|--add|--replace-all|--edit|-e|--rename-section|--remove-section)'"$end"
 # 未追跡ファイルを強制削除する。-f で復元できないファイルが消える
-'git[[:space:]]+clean[[:space:]]+'"$pre"'(-[a-zA-Z]*f[a-zA-Z]*|--f[a-z]*)'"$end"
+'git[[:space:]]+clean[[:space:]]+'"$pre"'(-[a-zA-Z]*f|--f)'
 # リモートブランチを強制上書きする・消す。他者のコミットや履歴が失われる。
 # -d・--delete はブランチを消し、--mirror・--prune は手元に無いブランチを消す
 'git[[:space:]]+push[[:space:]]+'"$pre"'(-[a-zA-Z]*[fd][a-zA-Z]*|--for[a-z-]*(=[^[:space:];&|()<>]*)?|--de[a-z]*|--m[a-z]*|--pru[a-z]*)'"$end"

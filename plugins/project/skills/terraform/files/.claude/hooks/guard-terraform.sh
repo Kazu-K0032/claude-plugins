@@ -17,18 +17,24 @@ trap 'echo "guard-terraform.sh が判定できなかったため止めた（jq �
 tf='(^|[^[:alnum:]_-])terraform([[:space:]]+-[^[:space:]]+)*[[:space:]]+'
 # サブコマンドの語の終わり。空白・行末のほか ; & | ( ) < > でも区切る。terraform apply;echo や (terraform apply) を見逃さないため
 end='([[:space:];&|()<>]|$)'
-# オプションの値。引用符で囲んだ空白・$( ) の中の空白も、値の一部として読む。-chdir="infra/My Project" を見逃さないため
-val="(\\\\*\"[^\"]*\"|'[^']*'|\\\$\\([^()]*\\)|\\\\.|[^[:space:];&|\"'\\\\])+"
+# オプションの値。引用符・$( )・バッククォートの中の空白も、値の一部として読む。-chdir="infra/My Project" を見逃さないため。
+# $( ) の入れ子は 3 段まで読む（paren）。バッククォートは組でだけ読む。1 つずつ読むと、次の組までの間のコマンドも値に入るため
+paren='\([^()]*\)'
+paren="\\(([^()]|$paren)*\\)"
+paren="\\(([^()]|$paren)*\\)"
+val="(\\\\*\"[^\"]*\"|'[^']*'|\\\$$paren|\`[^\`]*\`|\\\\.|[^[:space:];&|\"'\`\\\\])+"
+# -chdir の指定。"-chdir=infra/My Project" のように、オプションごと引用符で囲んだ形も読む
+chdir="(\\\\*\"-chdir=[^\"]*\"|'-chdir=[^']*'|(\\\\*\"-chdir\\\\*\"|'-chdir'|-chdir)=)($val)?"
 
 # 照合は、パイプにせずヒアストリングで渡す。grep が一致した時点で終わると printf が失敗し、pipefail でパイプ全体が失敗になり、長いコマンドを見逃すため
 
 # terraform の語が入力のどこにも無ければ、jq を使わずに素通りさせる。jq が無い環境で、terraform と関係ないコマンドまで止めないため。
 # JSON の中では改行・タブが \n・\t と書かれる。前も後ろも \n・\t のことがあるため、語だけで見る（空白の並びは、取り出した後の $tf で見る）。
-# terra"form" のような形も拾うため、引用符と \ を取り除いた入力でも見る。
+# terra"form" のような形も拾うため、引用符・バッククォート・\ を取り除いた入力でも見る。
 # terra\<改行>form のように行末の \ で分けた形も拾うため、JSON の中の \\\n（行末の \ と改行）を消した入力も並べる
 input=$(cat)
 entry=$input$'\n'${input//\\\\\\n/}
-entry_unquoted=$(tr -d "\"'\\\\" <<<"$entry")
+entry_unquoted=$(tr -d "\"'\`\\\\" <<<"$entry")
 grep -qE '(^|[^[:alnum:]_-]|\\[nrt])terraform([^[:alnum:]_-]|$)' <<<"$entry" ||
   grep -qE '(^|[^[:alnum:]_-])terraform([^[:alnum:]_-]|$)' <<<"$entry_unquoted" || exit 0
 
@@ -46,7 +52,7 @@ text=$command$'\n'$joined
 # 照合には、引用符・バッククォート・\ を取り除いた文字列を使う。terraform "apply"・ap"ply"・\apply のように、シェルが同じ語にする形も止めるため。
 # -chdir の値を読んで除いた形も並べる。$tf は値を空白までしか読まず、-chdir="infra/My Project" apply を見逃すため
 unquote() { tr -d "\"'\`\\\\"; }
-normalized=$(printf '%s' "$text" | unquote; echo; printf '%s' "$text" | sed -E "s/terraform([\"']*[[:space:]]+-chdir=$val)+/terraform/g" | unquote)
+normalized=$(printf '%s' "$text" | unquote; echo; printf '%s' "$text" | sed -E "s/terraform([\"']*[[:space:]]+$chdir)+/terraform/g" | unquote)
 
 # terraform を呼ばないコマンドは素通りさせる
 grep -qE "$tf" <<<"$normalized" || exit 0

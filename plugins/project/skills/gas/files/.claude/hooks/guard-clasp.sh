@@ -16,11 +16,11 @@ trap 'echo "guard-clasp.sh が判定できなかったため止めた（jq が�
 # 照合は、パイプにせずヒアストリングで渡す。grep が一致した時点で終わると printf が失敗し、pipefail でパイプ全体が失敗になり、長いコマンドを見逃すため
 
 # clasp の語が入力のどこにも無ければ、jq を使わずに素通りさせる。jq が無い環境で、clasp と関係ないコマンドまで止めないため。
-# JSON の中では改行・タブが \n・\t と書かれるため、その直後の clasp も拾う。cl"asp" のような形も拾うため、引用符と \ を取り除いた入力でも見る。
+# JSON の中では改行・タブが \n・\t と書かれるため、その直後の clasp も拾う。cl"asp" のような形も拾うため、引用符・バッククォート・\ を取り除いた入力でも見る。
 # cl\<改行>asp のように行末の \ で分けた形も拾うため、JSON の中の \\\n（行末の \ と改行）を消した入力も並べる
 input=$(cat)
 entry=$input$'\n'${input//\\\\\\n/}
-entry_unquoted=$(tr -d "\"'\\\\" <<<"$entry")
+entry_unquoted=$(tr -d "\"'\`\\\\" <<<"$entry")
 grep -qE '(^|[^[:alnum:]_-]|\\[nrt])clasp([^[:alnum:]_-]|$)' <<<"$entry" ||
   grep -qE '(^|[^[:alnum:]_-])clasp([^[:alnum:]_-]|$)' <<<"$entry_unquoted" || exit 0
 

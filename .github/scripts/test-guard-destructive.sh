@@ -45,12 +45,13 @@ else
   echo "注意: jq が無いため、jq ありの経路は飛ばす（CI では両方を動かす）"
 fi
 
-# JSON の文字列に入れるため、\・"・改行・タブをエスケープする
+# JSON の文字列に入れるため、\・"・改行（CR も）・タブをエスケープする
 json_string() {
   local s=$1
   s=${s//\\/\\\\}
   s=${s//\"/\\\"}
   s=${s//$'\n'/\\n}
+  s=${s//$'\r'/\\r}
   s=${s//$'\t'/\\t}
   printf '%s' "$s"
 }
@@ -60,7 +61,8 @@ make_input() {
   printf '{"session_id":"00000000-0000-0000-0000-000000000000","transcript_path":"/home/user/.claude/projects/-home-user-project/00000000-0000-0000-0000-000000000000.jsonl","cwd":"/home/user/project","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_test"}' "$1" "$2"
 }
 
-# フックを動かし、結果（ask・pass・それ以外の説明）を返す。$1 = 経路、$2 = フック、$3 = 入力
+# フックを動かし、結果（ask・pass・それ以外の説明）を返す。$1 = 経路、$2 = フック、$3 = 入力、
+# $4 = 長いコマンドなら、理由に入っているはずの短いコマンド（ほかは空）
 run_hook() {
   local out rc
   if [ "$1" = jq ]; then
@@ -74,10 +76,21 @@ run_hook() {
   elif [ -z "$out" ]; then
     echo pass
   elif is_ask "$out"; then
-    echo ask
+    if [ "$1" = jq ] && [ -n "${4:-}" ] && ! reason_is_shortened "$out" "$4"; then
+      echo "ask だが、理由にコマンドの先頭か、省いたことの表示が無い"
+    else
+      echo ask
+    fi
   else
     echo "ask 以外の出力"
   fi
+}
+
+# 長いコマンドを止めたとき、理由に、コマンドの先頭と、省いたことの表示があるかを確かめる。無いと、承認する人が何のコマンドかを読めないため。
+# jq なしの経路は、理由にコマンドを入れないため見ない。$1 = フックの出力、$2 = 短いコマンド
+reason_is_shortened() {
+  printf '%s' "$1" | jq -e --arg c "$2" \
+    '.hookSpecificOutput.permissionDecisionReason | contains($c) and contains("先頭 1000 文字まで")' >/dev/null 2>&1
 }
 
 # 出力が、permissionDecision が ask の JSON かを確かめる。jq があれば、JSON として読めるかも確かめる
@@ -94,12 +107,14 @@ expects=()
 tools=()
 labels=()
 inputs=()
+long_heads=()
 # $1 = 期待、$2 = ツール名、$3 = コマンド
 add() {
   expects+=("$1")
   tools+=("$2")
   labels+=("$3")
   inputs+=("{\"command\":\"$(json_string "$3")\"}")
+  long_heads+=("")
 }
 # 長いコマンド。$1 = 期待、$2 = ツール名、$3 = 短いコマンド、$4 = 次の行に続ける文字列、$5 = 続けた文字列の説明
 add_long() {
@@ -107,6 +122,7 @@ add_long() {
   tools+=("$2")
   labels+=("$3（次の行に $5）")
   inputs+=("{\"command\":\"$(json_string "$3"$'\n'"$4")\"}")
+  long_heads+=("$3")
 }
 # 長いコマンドに続ける文字列。短いと、直す前のフックでも止まることがあり、直ったかを見分けられないため
 long_echo=$(printf 'echo %05d long-command\n' $(seq 6000))
@@ -117,6 +133,7 @@ add_raw() {
   tools+=("$2")
   labels+=("$3")
   inputs+=("$4")
+  long_heads+=("")
 }
 
 # 止める：rm の再帰削除・強制削除。対象に関わらず止める
@@ -217,12 +234,36 @@ add ask Bash 'git -C "$(git rev-parse --show-toplevel)" reset --hard'
 # 止める：git とサブコマンドの間の、一覧に無いオプション
 add ask Bash 'git --no-advice reset --hard'
 add ask Bash 'git --exec-path=/x clean -f'
+# 止める：git とサブコマンドの間のオプションの値に、バッククォート・入れ子の $( ) を含む形
+add ask Bash 'git -C $(dirname $(pwd)) reset --hard'
+add ask Bash 'git -C $(dirname $(dirname $(pwd))) clean -fd'
+add ask Bash 'git -C "$(dirname "$(git rev-parse --show-toplevel)")" reset --hard'
+add ask Bash 'git -C `git rev-parse --show-toplevel` reset --hard'
+add ask Bash 'git -C "`git rev-parse --show-toplevel`" checkout -f'
+# 止める：値の後ろに、もう 1 組のバッククォート・引用符がある形。間のコマンドまで値として読み飛ばさないことを確かめる
+add ask Bash 'git -C `git rev-parse --show-toplevel` reset --hard; echo `date`'
+add ask Bash 'git -C "$(git rev-parse --show-toplevel)" reset --hard; echo "$(date)"'
+# 止める：git とサブコマンドの間の、値を空白で分けて渡すオプション・引用符で囲んだオプション
+add ask Bash 'git "-C" . reset --hard'
+add ask Bash 'git --git-dir /x reset --hard'
+add ask Bash 'git --work-tree /x clean -fd'
+add ask Bash 'git --namespace x push --force'
+add ask Bash 'git --config-env user.name=X reset --hard'
+add ask Bash 'git --attr-source x checkout -f'
+# 止める：--hard・-f の直後に、} や , が続く形
+add ask PowerShell '& {git reset --hard}'
+add ask PowerShell '& {git clean -fd}'
+add ask Bash '{git reset --hard,x}'
+add ask Bash '{git clean -f,x}'
 # 止める：行末の \（PowerShell はバッククォート）で行を分けた形
 add ask Bash $'git reset \\\n--hard'
 add ask Bash $'git clean \\\n-fd'
 add ask Bash $'rm \\\n-rf build'
 add ask Bash $'git re\\\nset --hard'
 add ask PowerShell $'Remove-Item x `\n-Recurse'
+# 止める：CRLF で行を分けた形
+add ask Bash $'git reset \\\r\n--hard'
+add ask PowerShell $'Remove-Item x `\r\n-Recurse'
 # 止める：ブランチを強制上書き・削除する push
 add ask Bash 'git push origin +main'
 add ask Bash 'git push origin :old-branch'
@@ -236,6 +277,9 @@ add ask Bash 'bash -c "git push origin +main"'
 add ask Bash 'rm --rec build'
 add ask Bash 'rm --forc a.txt'
 add ask Bash 'git reset --har'
+add ask Bash 'git reset --h'
+add ask Bash 'git reset --h HEAD~1'
+add ask Bash 'git reset --h;echo done'
 add ask Bash 'git checkout --forc main'
 add ask Bash 'git switch --discard main'
 # 止める：長いコマンド
@@ -287,6 +331,10 @@ add pass Bash 'git -C "My Project" status'
 add pass Bash 'git push origin HEAD:main'
 add pass Bash 'git push --dry-run origin main'
 add pass Bash 'git reset --soft HEAD~1'
+add pass Bash 'git reset --help'
+add pass Bash 'git reset -h'
+add pass Bash 'git -C $(dirname $(pwd)) status'
+add pass Bash 'git -C `pwd` log -- config src'
 add pass Bash 'git clean -n -d'
 add_long pass Bash 'git status' "$long_echo" 'echo を 6000 行'
 # 通す：Monitor（コマンドあり・コマンドの無い WebSocket）
@@ -308,7 +356,8 @@ for mode in "${modes[@]}"; do
     echo "## 経路: $mode / フック: $hook"
     for i in "${!expects[@]}"; do
       label=${labels[$i]//$'\n'/\\n}
-      actual=$(run_hook "$mode" "$hook" "$(make_input "${tools[$i]}" "${inputs[$i]}")")
+      label=${label//$'\r'/\\r}
+      actual=$(run_hook "$mode" "$hook" "$(make_input "${tools[$i]}" "${inputs[$i]}")" "${long_heads[$i]}")
       case ${expects[$i]} in
         show)
           echo "参考: $label → $actual"

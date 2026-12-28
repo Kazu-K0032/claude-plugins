@@ -44,12 +44,13 @@ else
   echo "注意: jq が無いため、jq ありの経路は飛ばす（CI では両方を動かす）"
 fi
 
-# JSON の文字列に入れるため、\・"・改行・タブをエスケープする
+# JSON の文字列に入れるため、\・"・改行（CR も）・タブをエスケープする
 json_string() {
   local s=$1
   s=${s//\\/\\\\}
   s=${s//\"/\\\"}
   s=${s//$'\n'/\\n}
+  s=${s//$'\r'/\\r}
   s=${s//$'\t'/\\t}
   printf '%s' "$s"
 }
@@ -59,7 +60,8 @@ make_input() {
   printf '{"session_id":"00000000-0000-0000-0000-000000000000","transcript_path":"/home/user/.claude/projects/-home-user-project/00000000-0000-0000-0000-000000000000.jsonl","cwd":"/home/user/project","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_test"}' "$1" "$2"
 }
 
-# フックを動かし、結果（deny・ask・pass・終了コード・それ以外の説明）を返す。$1 = 経路、$2 = フック、$3 = 入力。
+# フックを動かし、結果（deny・ask・pass・終了コード・それ以外の説明）を返す。$1 = 経路、$2 = フック、$3 = 入力、
+# $4 = 長いコマンドなら、理由に入っているはずの短いコマンド（ほかは空）。
 # jq なしの経路で止めたときの説明（標準エラー）は、結果の表示を読みやすくするため捨てる
 run_hook() {
   local out rc
@@ -74,12 +76,23 @@ run_hook() {
   elif [ -z "$out" ]; then
     echo pass
   elif decision_is deny "$out"; then
-    echo deny
+    if [ "$1" = jq ] && [ -n "${4:-}" ] && ! reason_is_shortened "$out" "$4"; then
+      echo "deny だが、理由にコマンドの先頭か、省いたことの表示が無い"
+    else
+      echo deny
+    fi
   elif decision_is ask "$out"; then
     echo ask
   else
     echo "deny・ask 以外の出力"
   fi
+}
+
+# 長いコマンドを止めたとき、理由に、コマンドの先頭と、省いたことの表示があるかを確かめる。無いと、何のコマンドを止めたのかを読めないため。
+# jq なしの経路は、理由にコマンドを入れないため見ない。$1 = フックの出力、$2 = 短いコマンド
+reason_is_shortened() {
+  printf '%s' "$1" | jq -e --arg c "$2" \
+    '.hookSpecificOutput.permissionDecisionReason | contains($c) and contains("先頭 1000 文字まで")' >/dev/null 2>&1
 }
 
 # 出力が、permissionDecision が $1 の JSON かを確かめる。jq があれば、JSON として読めるかも確かめる
@@ -97,6 +110,7 @@ tools=()
 labels=()
 commands=()
 inputs=()
+long_heads=()
 # $1 = 期待、$2 = ツール名、$3 = コマンド
 add() {
   expects+=("$1")
@@ -104,6 +118,7 @@ add() {
   labels+=("$3")
   commands+=("$3")
   inputs+=("{\"command\":\"$(json_string "$3")\"}")
+  long_heads+=("")
 }
 # 長いコマンド。短いコマンドの次の行に、echo を 6000 行（約 140KB）続ける。
 # 短いと、直す前のフックでも止まることがあり、直ったかを見分けられないため。$1 = 期待、$2 = ツール名、$3 = 短いコマンド
@@ -114,6 +129,7 @@ add_long() {
   labels+=("$3（次の行に echo を 6000 行）")
   commands+=("$3$long_tail")
   inputs+=("{\"command\":\"$(json_string "$3$long_tail")\"}")
+  long_heads+=("$3")
 }
 # コマンドを持たない入力。$1 = 期待、$2 = ツール名、$3 = 表示名、$4 = tool_input の JSON
 add_raw() {
@@ -122,6 +138,7 @@ add_raw() {
   labels+=("$3")
   commands+=("")
   inputs+=("$4")
+  long_heads+=("")
 }
 
 # 止める：インフラや state を変えるサブコマンド
@@ -148,10 +165,26 @@ add deny Bash $'terraform \\\napply tfplan'
 add deny Bash $'terraform state \\\nrm aws_s3_bucket.logs'
 add deny Bash $'terra\\\nform apply tfplan'
 add deny PowerShell $'terraform `\napply tfplan'
+# 止める：CRLF で行を分けた形
+add deny Bash $'terraform \\\r\napply tfplan'
+add deny PowerShell $'terraform `\r\napply tfplan'
+# 止める：バッククォートで囲んだ形・語の途中にバッククォートがある形
+add deny Bash 'echo `terraform apply tfplan`'
+add deny PowerShell 'terraform app`ly tfplan'
+add deny PowerShell 'terra`form apply tfplan'
 # 止める：-chdir の値に空白・$( ) を含む形
 add deny Bash 'terraform -chdir="infra/My Project" apply'
 add deny Bash "terraform -chdir='infra/My Project' apply"
 add deny Bash 'terraform -chdir=$(git rev-parse --show-toplevel)/infra apply'
+# 止める：-chdir の値に、バッククォート・入れ子の $( ) を含む形
+add deny Bash 'terraform -chdir=$(dirname $(git rev-parse --show-toplevel))/infra apply'
+add deny Bash 'terraform -chdir=`git rev-parse --show-toplevel`/infra apply'
+add deny Bash 'terraform -chdir=`git rev-parse --show-toplevel` apply; echo `date`'
+# 止める：-chdir を、オプションごと引用符で囲んだ形
+add deny Bash 'terraform "-chdir=infra/My Project" destroy -auto-approve'
+add deny Bash "terraform '-chdir=infra/My Project' apply"
+add deny Bash 'terraform "-chdir=$(git rev-parse --show-toplevel)/infra" apply "tfplan"'
+add deny Bash 'terraform "-chdir"="infra/My Project" apply'
 
 # 通す：実行してよいコマンド・サブコマンドに似た語が、シェルの記号の後ろのほかのコマンドにある形
 add pass Bash 'terraform fmt -recursive'
@@ -166,6 +199,7 @@ add pass Bash 'terraform state list|grep rm'
 add pass Bash $'terraform plan \\\n-out=tfplan'
 add_long pass Bash 'terraform plan -out=tfplan'
 add pass Bash 'terraform -chdir="infra/My Project" plan -out=tfplan'
+add pass Bash 'terraform "-chdir=infra/My Project" plan -out=tfplan'
 # 通す：terraform を呼ばないコマンド（jq なしの経路でも素通りする）
 add pass Bash 'git status'
 add pass Bash 'ls -la infra'
@@ -182,15 +216,17 @@ for mode in "${modes[@]}"; do
     echo "## 経路: $mode / フック: $hook"
     for i in "${!expects[@]}"; do
       label=${labels[$i]//$'\n'/\\n}
+      label=${label//$'\r'/\\r}
       expected=${expects[$i]}
       if [ "$mode" = no-jq ]; then
         joined=${commands[$i]//\\$'\n'/}
+        joined=${joined//\`/}
         case $joined in
           *terraform*) expected="終了コード 2" ;;
           *) expected=pass ;;
         esac
       fi
-      actual=$(run_hook "$mode" "$hook" "$(make_input "${tools[$i]}" "${inputs[$i]}")")
+      actual=$(run_hook "$mode" "$hook" "$(make_input "${tools[$i]}" "${inputs[$i]}")" "${long_heads[$i]}")
       total=$((total + 1))
       if [ "$actual" != "$expected" ]; then
         failed=$((failed + 1))
