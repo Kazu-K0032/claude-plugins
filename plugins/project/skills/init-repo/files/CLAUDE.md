@@ -42,7 +42,7 @@
 
 - その区切りで直したファイルだけを `git add` でステージに置く
 - `/aidd:commit` の手順（`~/.claude/plugins/cache/` の下の aidd プラグインにある `skills/commit/SKILL.md`）で、コミットメッセージを `tmp.md` に書く。スキルが見つからなければ、利用者に `/aidd:commit` の実行を頼む
-- コミット・push はしない。利用者が `tmp.md` を見てコミットする
+- コミット・push はしない。一緒に書いた一括コミットのスクリプト（`tmp/<ブランチ名>/commit/`）も実行しない。利用者が `tmp.md` を見てコミットする
 
 ### 大規模ランの前
 

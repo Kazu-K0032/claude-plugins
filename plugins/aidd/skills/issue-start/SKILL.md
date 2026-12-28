@@ -51,7 +51,7 @@ Issue の記述を今のコードと突き合わせ、作業用のブランチ�
 - `issue-start/`：書き換える前の Issue の本文（`<ts>_issue_before.md`。書き換えるたびに残す）、反映する本文（`<ts>_issue.md`）、計画モードに入れなかったときの計画（`<ts>_plan.md`）
 - 直下：PR 本文と検証コメント（`pr-create_<ts>.md`・`pr-verify_<ts>.md`）、点検のレポート（`docs-sync_<ts>.md`）
 - `work/<目的>/`：実装中の作業用の一時ファイル（手順 10）
-- コミットメッセージ：`commit` と同じく、ルートの `tmp.md`
+- `commit/` とルートの `tmp.md`：`commit` の下書き
 
 ## 手順
 
