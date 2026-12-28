@@ -45,7 +45,7 @@ python .claude/skills/marketplace-update/scripts/check.py
 ```
 
 - `python3` しか無い環境では、そちらで実行する
-- 見る範囲は、`ng-warn.md` の「機械チェックが見るもの」にある。deny との衝突は、`allowed-tools` と、スキルが手順として読む md の本文を見る
+- 見る範囲は、`ng-warn.md` の「機械チェックが見るもの」にある
 - 版を上げるブランチ（リリースの前に版を上げる PR と `hotfix/`）と `release/` のブランチでは、`--base origin/main` を付けて版の上げ忘れも見る。先に利用者に `git fetch origin` を頼み、`origin/main` を最新にしておく
 
 ```bash
@@ -97,7 +97,7 @@ bash $T-claude-mention.sh $H/guard-claude-mention.sh
 bash .github/scripts/test-commit-batch.sh plugins/aidd/skills/commit/scripts/commit-batch.sh
 ```
 
-最後の行はコミットするため、利用者に頼む（P1）。
+フックのテストは、順に流すと 10 分を超えることがあるため、手元ではバックグラウンドで並列に流す。最後の行はコミットするため、利用者に頼む（P1）。
 
 ### 7. コミットを利用者に任せる
 
