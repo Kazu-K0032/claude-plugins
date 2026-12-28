@@ -5,6 +5,7 @@
 ## 機械チェックが見るもの
 
 - 見るのは、`plugins/` 配下の全プラグイン（`aidd`・`config`・`project`）、このリポジトリと `plugins/project/skills/init-repo/files/` が配る 2 つの `.claude/settings.json`（deny の `PowerShell(...)` の組・2 つの食い違い）、`.claude/rules/duplicated-files.md` に載っている重複ファイルの組、各スキル（`.claude/skills/` を含む）の入力ヒント（`argument-hint`）と `allowed-tools` の前方一致、`SKILL.md` と規約（`.claude/rules/` と配る規約）の本文の長さ、各プラグインの版（`version`）、`AskUserQuestion` を使うスキルが `ask-no-answer.md` を指しているか
+- deny との衝突（`deny-conflict`）は、`init-repo` のテンプレートの deny にある `Bash(...)` の規則と比べる。調べるのは、`plugins/` のスキルの `allowed-tools`（NG）と、スキルが手順として読む md で行頭に書かれた `gh`・`git`・削除のコマンド（WARN）。対象の md は「WARN の判断」の `deny-conflict` にある。`.claude/skills/` のスキルは調べない
 
 ## NG の直し方
 
