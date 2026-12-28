@@ -53,7 +53,7 @@ new_repo() {
   git commit -q -m init
   git switch -q -c "$branch"
   mkdir -p "$dir"
-  : >tmp.md
+  echo "bash $dir/T_commit.sh" >tmp.md
   base=$(git rev-parse HEAD)
   lines=()
 }
@@ -75,7 +75,7 @@ write_script() {
     echo '#!/usr/bin/env bash'
     echo "runner=\"$runner\""
     echo 'source "$runner"'
-    echo "batch_start \"$branch\" \"$base\""
+    echo "batch_start '$branch' '$base'"
     for l in "${lines[@]}"; do
       echo "batch_commit $l"
     done
@@ -185,7 +185,7 @@ check "パッチ: 変更が残らない" "" "$(git status --short)"
 # 6. 名前を変えたファイル・消したファイル
 new_repo rename
 mv r.txt r2.txt
-rm d.txt
+git rm -q d.txt
 echo a2 >a.txt
 msg 1 "refactor: 名前を変えて消す"
 msg 2 "feat: a"
@@ -227,6 +227,139 @@ check "--dry-run: 終了コード" 0 "$?"
 check "--dry-run: コミットしない" "$base" "$(git rev-parse HEAD)"
 check "--dry-run: ステージを変えない" "b.txt" "$(git diff --cached --name-only)"
 check "--dry-run: 入るファイルを示す" 1 "$(grep -c '^    a.txt$' "$work/log")"
+
+# 10. tmp.md のメッセージの末尾に文を足しただけでも、止まる
+sed -i.bak 's/^- テスト 1$/&\n- 足した文/' tmp.md
+run
+check "末尾に文を足した: 止まる" 1 "$?"
+check "末尾に文を足した: コミットしない" "$base" "$(git rev-parse HEAD)"
+
+# 11. tmp.md が別の下書きのものなら、メッセージが同じでも止まる
+sed 's/T_commit/U_commit/' tmp.md.bak >tmp.md
+run
+check "前の下書きのスクリプト: 止まる" 1 "$?"
+check "前の下書きのスクリプト: コミットしない" "$base" "$(git rev-parse HEAD)"
+
+# 12. 下書きの後に直したファイルがあれば止まり、git add してから実行すると進む
+new_repo drift
+echo a2 >a.txt
+git add a.txt
+echo a3 >a.txt
+msg 1 "feat: a"
+add_line "'T_1.txt' -- 'a.txt'"
+write_script
+run
+check "下書きの後の編集: 止まる" 1 "$?"
+check "下書きの後の編集: コミットしない" "$base" "$(git rev-parse HEAD)"
+check "下書きの後の編集: ステージを変えない" a2 "$(git show :a.txt)"
+check "下書きの後の編集: ファイルを知らせる" 1 "$(grep -c '^    a.txt$' "$work/log")"
+git add a.txt
+run
+check "下書きの後の編集: git add した後の終了コード" 0 "$?"
+check "下書きの後の編集: git add した中身が入る" a3 "$(git show HEAD:a.txt)"
+
+# 13. git add し直すと抜けるもの（実行権限・git add -f）があれば、止まる
+new_repo lost
+echo n >n.sh
+git add n.sh
+git update-index --chmod=+x n.sh
+echo i >.fail-ignored
+git add -f .fail-ignored
+msg 1 "feat: 抜けるもの"
+add_line "'T_1.txt' -- 'n.sh' '.fail-ignored'"
+write_script
+run
+check "抜けるもの: 止まる" 1 "$?"
+check "抜けるもの: コミットしない" "$base" "$(git rev-parse HEAD)"
+check "抜けるもの: ファイルを知らせる" "$(printf '    n.sh\n    .fail-ignored')" "$(grep '^    ' "$work/log")"
+
+# 14. 名前に $ があるファイル。展開されて見つからないパスなら止まり、' で囲めば入る
+new_repo dollar
+echo x >'a$b.txt'
+msg 1 "feat: 名前に記号"
+add_line "'T_1.txt' -- \"a\$b.txt\""
+write_script
+run
+check "見つからないパス: 止まる" 1 "$?"
+check "見つからないパス: コミットしない" "$base" "$(git rev-parse HEAD)"
+lines=()
+add_line "'T_1.txt' -- 'a\$b.txt'"
+write_script
+run
+check "名前に記号: 終了コード" 0 "$?"
+check "名前に記号: ファイル" 'a$b.txt' "$(files_of HEAD)"
+
+# 15. マージの途中・履歴に無い HEAD・欠けたパッチでは、何もせずに止まる
+new_repo state
+git switch -q -c side
+echo b2 >b.txt
+git commit -q -am side
+side=$(git rev-parse HEAD)
+git switch -q "$branch"
+echo a2 >a.txt
+msg 1 "feat: a"
+add_line "'T_1.txt' -- 'a.txt'"
+write_script
+git merge -q --no-ff --no-commit side >/dev/null 2>&1
+run
+check "マージの途中: 止まる" 1 "$?"
+check "マージの途中: 途中の状態が残る" "$side" "$(cat .git/MERGE_HEAD)"
+check "マージの途中: ステージを変えない" "b.txt" "$(git diff --cached --name-only)"
+git merge --abort
+base=$side
+write_script
+run
+check "履歴に無い HEAD: 止まる" 1 "$?"
+base=$(git rev-parse HEAD)
+lines=()
+add_line "'T_1.txt' --patch 'T_9.patch' -- 'a.txt'"
+write_script
+run
+check "欠けたパッチ: 止まる" 1 "$?"
+check "欠けたパッチ: コミットしない" "$base" "$(git rev-parse HEAD)"
+
+# 16. 変更の無いコミットは飛ばす
+new_repo skip
+echo b2 >b.txt
+msg 1 "feat: a"
+msg 2 "feat: b"
+add_line "'T_1.txt' -- 'a.txt'"
+add_line "'T_2.txt' -- 'b.txt'"
+write_script
+run
+check "変更の無いコミット: 終了コード" 0 "$?"
+check "変更の無いコミット: 飛ばす" "feat: b" "$(subjects)"
+
+# 17. パッチのコミットが落ちたら、下書きの作り直しを案内し、ステージを外す
+new_repo patch-fail
+printf '#!/bin/sh\nexit 1\n' >.git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit
+echo a2 >a.txt
+git diff -- a.txt >"$dir/T_1.patch"
+msg 1 "feat: a"
+add_line "'T_1.txt' --patch 'T_1.patch' --"
+write_script
+run
+check "パッチの失敗: 止まる" 1 "$?"
+check "パッチの失敗: 作り直しを案内する" 1 "$(grep -c '直す前の中身がもう一度使われます' "$work/log")"
+check "パッチの失敗: ステージを外す" "" "$(git diff --cached --name-only)"
+
+# 18. 2 つ目の前の git reset が失敗したら、1 つ目ができたことを示す
+new_repo reset-fail
+printf '#!/bin/sh\n: >.git/index.lock\n' >.git/hooks/post-commit
+chmod +x .git/hooks/post-commit
+echo a2 >a.txt
+echo b2 >b.txt
+msg 1 "feat: a"
+msg 2 "feat: b"
+add_line "'T_1.txt' -- 'a.txt'"
+add_line "'T_2.txt' -- 'b.txt'"
+write_script
+run
+check "reset の失敗: 止まる" 1 "$?"
+check "reset の失敗: 1 つ目はできている" "feat: a" "$(subjects)"
+check "reset の失敗: 作ったコミットを示す" 1 "$(grep -c 'feat: a$' "$work/log")"
+check "reset の失敗: コミットしていないと言わない" 0 "$(grep -c 'コミットはしていません' "$work/log")"
 
 echo
 if [ "$failed" -eq 0 ]; then

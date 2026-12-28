@@ -91,9 +91,9 @@ What:
 `batch-script.md` の `<ts>_commit.sh` では、パッチを書いたコミットの行に `--patch` を付ける。本体が、`git reset` の後に `git apply --cached` でパッチを当て、続けて `--` の後のファイルを `git add` する。上の例は次のようになる。
 
 ```bash
-batch_commit "<ts>_1.txt" --patch "<ts>_1.patch" -- "<fileB>"
-batch_commit "<ts>_2.txt" -- "<fileA>"
+batch_commit '<ts>_1.txt' --patch '<ts>_1.patch' -- '<fileB>'
+batch_commit '<ts>_2.txt' -- '<fileA>'
 ```
 
 - パッチだけのコミット（`git add` するファイルが無い）は、`--` の後を空にする
-- 分けたファイルは、最後のコミットの `--` の後にだけ並べる。前のコミットに並べると、後のコミットの変更まで入るため
+- 分けたファイルは、そのファイルを最後に入れるコミットの `--` の後にだけ並べる。前のコミットに並べると、後のコミットの変更まで入るため
