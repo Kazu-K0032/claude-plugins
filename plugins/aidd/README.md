@@ -63,7 +63,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | Claude in Chrome | `code-audit` の `--urls` | 実行の前に分かる。直してやり直す・ブラウザなしで続ける・範囲を選び直す・中止から選ぶ。片方の URL だけつながらなければ、つながる側だけで続けることも選べる |
 | bash 4.4 以上・perl・awk | `docs-sync`（`issue-start` の点検も） | 足りないと止まる。macOS 標準の bash 3.2 も止まる |
 | `sh` | `commit`（`issue-start` も） | シンボリックリンクを確かめられず止まる |
-| bash（人の手元） | `commit` が書く一括コミットのスクリプト（`issue-start` も） | 一括ではコミットできない。`tmp.md` の手順でコミットする |
+| bash（人の手元。Windows では Git Bash） | `commit` が書く一括コミットのスクリプト（`issue-start` も） | 一括ではコミットできない。`tmp.md` の手順でコミットする。WSL の bash では、本体のパス（`C:/…`）を読めず、コミットせずに止まる |
 
 下書きとレポートは `tmp/` と `tmp.md` に書く。`.gitignore` に入れなくても動くが、入れるとコミットに混ざらない。`init-repo` は入れて配る。
 

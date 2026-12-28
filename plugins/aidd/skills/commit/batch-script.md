@@ -28,7 +28,7 @@
 # 一括コミット。実行するのは人。--dry-run で一覧だけを示す。push はしない
 [ -n "$BASH_VERSION" ] || { echo "bash で実行してください" >&2; exit 1; }
 runner="<プラグインの場所>/skills/commit/scripts/commit-batch.sh"
-[ -f "$runner" ] || { echo "aidd が更新されています。/aidd:commit で下書きを作り直してください" >&2; exit 1; }
+[ -f "$runner" ] || { echo "本体が見つかりません: $runner" >&2; echo "Windows では Git Bash で実行してください（WSL の bash では読めません）。Git Bash でも出るときは、aidd が更新されています。/aidd:commit で下書きを作り直してください" >&2; exit 1; }
 source "$runner"
 batch_start "<ブランチ名（/ を置き換えない）>" "<下書きを書いたときの HEAD>"
 batch_commit "<ts>_1.txt" --patch "<ts>_1.patch" -- "docs/b.md"
@@ -37,6 +37,7 @@ batch_run "$@"
 ```
 
 - `<プラグインの場所>` は、`commit` の `SKILL.md` の 2 つ上のフォルダの絶対パス。区切りは `/` で書く（Windows でも、Git Bash が読めるため）。スクリプトには、プラグインの場所を表す変数を書かず、置き換わった後の絶対パスを書く。変数が置き換わるのは `SKILL.md` の中だけのため
+- 本体が見つからないときの文は、上の形のまま写す。Windows の PowerShell では `bash` が WSL を指すことがあり、WSL は `C:/…` のパスを読めない。aidd の更新だけを原因として示すと、下書きを作り直しても直らないため
 - `<下書きを書いたときの HEAD>` は、`git status --porcelain=v2 --branch` の `# branch.oid` の値（40 桁）
 - `batch_start` のブランチ名は、`git branch --show-current` の値をそのまま書く。本体が、今のブランチと比べるため
 - `batch_commit` は、`tmp.md` のコミットの順に 1 行ずつ書く。メッセージとパッチは、ファイル名だけを書く（本体が、同じフォルダから読む）
