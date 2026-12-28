@@ -58,16 +58,22 @@ paren='\([^()]*\)'
 paren="\\(([^()]|$paren)*\\)"
 paren="\\(([^()]|$paren)*\\)"
 val="(\\\\*\"[^\"]*\"|'[^']*'|\\\$$paren|\`[^\`]*\`|\\\\.|[^[:space:];&|\"'\`\\\\])+"
-git_opts="(^|[^[:alnum:]_-])[Gg][Ii][Tt][\"']*([[:space:]]+((-C|-c|--git-dir|--work-tree|--namespace|--config-env|--attr-source)([[:space:]]+|=)$val|-[pP]|--[a-z][a-z-]*(=$val)?))+"
+# オプションは、"-C"・"--work-tree=/p/My Project" のように引用符で囲んだ形も読む。引用符は両側がそろった形だけを読む。
+# 片側だけでも読むと、後ろの別の引用符までの間のコマンドも値に入るため
+opt='(-C|-c|--git-dir|--work-tree|--namespace|--config-env|--attr-source)'
+opt="($opt|\\\\*\"$opt\\\\*\"|'$opt')"
+flag='(-[pP]|--[a-z][a-z-]*)'
+flag="($flag(=$val)?|\\\\*\"$flag(=[^\"]*)?\\\\*\"($val)?|'$flag(=[^']*)?'($val)?)"
+git_opts="(^|[^[:alnum:]_-])[Gg][Ii][Tt][\"']*([[:space:]]+($opt([[:space:]]+|=)$val|$flag))+"
 strip_opts() { sed -E "s/$git_opts/\\1git/g"; }
 unquote() { tr -d "\"'\`\\\\"; }
 normalized=$(printf '%s' "$text" | unquote | strip_opts; echo; printf '%s' "$text" | strip_opts | unquote)
 
 # オプションは語として当てる。語の途中で当てると、ブランチ名（issues/12-fix-typo）にも当たるため。
-# 語の終わりは、空白・行末のほか ; & | ( ) < > でも区切る。rm -rf;echo や (git push --force) を見逃さないため。
+# 語の終わりは、空白・行末のほか ; & | ( ) < > } でも区切る。rm -rf;echo・(git push --force)・PowerShell の & {git push --force} を見逃さないため。
 # PowerShell は -Recurse:$true のように : で値を付けられるため、: も語の終わりにする
-end='([[:space:];&|()<>]|$)'
-end_ps='([[:space:]:;&|()<>]|$)'
+end='([[:space:];&|()<>}]|$)'
+end_ps='([[:space:]:;&|()<>}]|$)'
 # オプションの手前は、同じコマンドの中（; & | の手前まで）を探す。オプションはファイル名の後ろにも置けるため。
 # リダイレクト（2>&1・&>log）の & は越えて探す。rm 2>&1 -rf build を見逃さないため
 pre='(([^;&|]|>&|&>)*[[:space:]])?'

@@ -15,8 +15,8 @@ trap 'echo "guard-terraform.sh が判定できなかったため止めた（jq �
 
 # terraform と、サブコマンドの前に置けるオプション（-chdir=<ディレクトリ> など）までに当たる正規表現
 tf='(^|[^[:alnum:]_-])terraform([[:space:]]+-[^[:space:]]+)*[[:space:]]+'
-# サブコマンドの語の終わり。空白・行末のほか ; & | ( ) < > でも区切る。terraform apply;echo や (terraform apply) を見逃さないため
-end='([[:space:];&|()<>]|$)'
+# サブコマンドの語の終わり。空白・行末のほか ; & | ( ) < > } でも区切る。terraform apply;echo・(terraform apply)・PowerShell の & {terraform apply} を見逃さないため
+end='([[:space:];&|()<>}]|$)'
 # オプションの値。引用符・$( )・バッククォートの中の空白も、値の一部として読む。-chdir="infra/My Project" を見逃さないため。
 # $( ) の入れ子は 3 段まで読む（paren）。バッククォートは組でだけ読む。1 つずつ読むと、次の組までの間のコマンドも値に入るため
 paren='\([^()]*\)'
@@ -105,7 +105,7 @@ done
 
 # init で state を別の backend へ移すと、移す先を誤ったときに state が失われる
 if grep -qE "${tf}init${end}" <<<"$normalized" &&
-  grep -qE '[[:space:]]-(migrate-state|force-copy)([[:space:]=;&|()<>]|$)' <<<"$normalized"; then
+  grep -qE '[[:space:]]-(migrate-state|force-copy)([[:space:]=;&|()<>}]|$)' <<<"$normalized"; then
   deny "state を移す terraform init は、人が実行する: $shown"
 fi
 

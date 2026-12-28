@@ -255,11 +255,26 @@ add ask Bash 'git --work-tree /x clean -fd'
 add ask Bash 'git --namespace x push --force'
 add ask Bash 'git --config-env user.name=X reset --hard'
 add ask Bash 'git --attr-source x checkout -f'
+# 止める：引用符で囲んだオプションの値に、空白・$( ) を含む形
+add ask Bash 'git "-C" "My Project" reset --hard'
+add ask Bash "git '-C' 'My Project' checkout -f"
+add ask Bash 'git "--work-tree=/p/My Project" clean -fd'
+add ask Bash "git '--work-tree=/p/My Project' clean -fd"
+add ask Bash 'git "--no-pager" -C "My Project" push --force'
+add ask Bash 'git "--git-dir=$(git rev-parse --show-toplevel)/.git" reset --hard; echo "done"'
 # 止める：--hard・-f の直後に、} や , が続く形
 add ask PowerShell '& {git reset --hard}'
 add ask PowerShell '& {git clean -fd}'
 add ask Bash '{git reset --hard,x}'
 add ask Bash '{git clean -f,x}'
+# 止める：ほかのオプションの直後に } が続く形
+add ask PowerShell '& {git push --force}'
+add ask PowerShell '& {git push origin main -f}'
+add ask PowerShell '& {git checkout -f}'
+add ask PowerShell '& {git switch --discard-changes}'
+add ask PowerShell '& {git config --edit}'
+add ask PowerShell '& {Remove-Item build -Recurse}'
+add ask PowerShell '& {rm build -rf}'
 # 止める：行末の \（PowerShell はバッククォート）で行を分けた形
 add ask Bash $'git reset \\\n--hard'
 add ask Bash $'git clean \\\n-fd'
@@ -343,6 +358,12 @@ add pass Bash 'git reset --help'
 add pass Bash 'git reset -h'
 add pass Bash 'git -C $(dirname $(pwd)) status'
 add pass Bash 'git -C `pwd` log -- config src'
+add pass Bash 'git "-C" "My Project" log -- config src'
+add pass Bash 'git "--work-tree=/p/My Project" status; echo "reset --hard"'
+# 通す：{ } の中の、壊さないコマンド
+add pass PowerShell '& {git push origin main}'
+add pass PowerShell '& {Remove-Item a.txt}'
+add pass Bash 'git checkout ${BRANCH}'
 add pass Bash 'git clean -n -d'
 add_long pass Bash 'git status' "$long_echo" 'echo を 6000 行'
 # 通す：Monitor（コマンドあり・コマンドの無い WebSocket）
