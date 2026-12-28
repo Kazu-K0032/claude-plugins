@@ -91,15 +91,16 @@ patterns=(
 'git[[:space:]]+switch[[:space:]]+'"$pre"'(-[a-zA-Z]*f[a-zA-Z]*|--f[a-z]*|--di[a-z-]*)'"$end"
 'git[[:space:]]+restore'"$end"
 # Git の設定を書き換える。core.hooksPath などで、フックを外せる。Edit(./.git/**) の deny は git コマンドに効かないため、ここで見る。
-# 値を書く形（キーと値の 2 つを渡す）と、消す・足す・開いて直すオプションに当てる。読むだけの形（git config user.name）は当てない
+# 値を書く形（キーと値の 2 つを渡す）と、消す・足す・開いて直すオプションに当てる。読むだけの形（git config user.name）は当てない。
+# 略した形（--unset-a・--remove・--ed など）は、読むだけの --url・--regexp に当たらない範囲で当てる
 'git[[:space:]]+config([[:space:]]+-[^[:space:];&|]+)*[[:space:]]+[^-[:space:];&|][^[:space:];&|]*[[:space:]]+[^-[:space:];&|]'
-'git[[:space:]]+config[[:space:]]+'"$pre"'(--unset|--unset-all|--add|--replace-all|--edit|-e|--rename-section|--remove-section)'"$end"
+'git[[:space:]]+config[[:space:]]+'"$pre"'(--un[a-z-]*|--a(dd?)?|--re[pnm][a-z-]*|--ed[a-z]*|-e)'"$end"
 # 未追跡ファイルを強制削除する。-f で復元できないファイルが消える
 'git[[:space:]]+clean[[:space:]]+'"$pre"'(-[a-zA-Z]*f|--f)'
 # リモートブランチを強制上書きする・消す。他者のコミットや履歴が失われる。
 # -d・--delete はブランチを消し、--mirror・--prune は手元に無いブランチを消す
 'git[[:space:]]+push[[:space:]]+'"$pre"'(-[a-zA-Z]*[fd][a-zA-Z]*|--for[a-z-]*(=[^[:space:];&|()<>]*)?|--de[a-z]*|--m[a-z]*|--pru[a-z]*)'"$end"
-# +main は強制上書き、:old-branch はブランチを消す refspec
+# +main は強制上書き、:old-branch はブランチを消す指定
 'git[[:space:]]+push[[:space:]]+'"$pre"'[+:][^[:space:];&|()<>]'
 )
 
