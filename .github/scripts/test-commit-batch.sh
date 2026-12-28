@@ -273,21 +273,22 @@ check "抜けるもの: 止まる" 1 "$?"
 check "抜けるもの: コミットしない" "$base" "$(git rev-parse HEAD)"
 check "抜けるもの: ファイルを知らせる" "$(printf '    n.sh\n    .fail-ignored')" "$(grep '^    ' "$work/log")"
 
-# 14. 名前に $ があるファイル。展開されて見つからないパスなら止まり、' で囲めば入る
+# 14. 名前に $ があるファイル。展開されて見つからないパスなら止まり、' で囲めば入る。
+#     展開後の名前（x.txt）は、元からあるファイル（a.txt など）と重ねない。重なると、見つかってしまうため
 new_repo dollar
-echo x >'a$b.txt'
+echo x >'x$b.txt'
 msg 1 "feat: 名前に記号"
-add_line "'T_1.txt' -- \"a\$b.txt\""
+add_line "'T_1.txt' -- \"x\$b.txt\""
 write_script
 run
 check "見つからないパス: 止まる" 1 "$?"
 check "見つからないパス: コミットしない" "$base" "$(git rev-parse HEAD)"
 lines=()
-add_line "'T_1.txt' -- 'a\$b.txt'"
+add_line "'T_1.txt' -- 'x\$b.txt'"
 write_script
 run
 check "名前に記号: 終了コード" 0 "$?"
-check "名前に記号: ファイル" 'a$b.txt' "$(files_of HEAD)"
+check "名前に記号: ファイル" 'x$b.txt' "$(files_of HEAD)"
 
 # 15. マージの途中・履歴に無い HEAD・欠けたパッチでは、何もせずに止まる
 new_repo state
