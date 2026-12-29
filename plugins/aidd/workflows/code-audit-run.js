@@ -102,7 +102,7 @@ const SEVERITIES = ['high', 'medium', 'low']
 const SEVERITY_LEGEND =
   'high=データの破損・誤った結果・止まる処理・要件を満たさない作り, medium=特定の条件でだけ起きる不具合・性能の劣化・保守を難しくするもの, low=軽微・要確認'
 
-// 観点の識別子と、レポートに書く日本語名
+// 観点の識別子と、レポートに書く日本語名。scripts/audit-report.js にも同じ値を書く（下の BASIS も）
 const VIEWPOINTS = {
   bug: 'バグ',
   gap: '考慮漏れ',

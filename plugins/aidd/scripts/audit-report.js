@@ -21,7 +21,8 @@ const VERSION = 1;
 const SUFFIX = '_findings.json';
 const SEVERITIES = ['high', 'medium', 'low'];
 
-// 観点・種別・根拠の識別子と、レポートに書く日本語名（2 つの Workflow の VIEWPOINTS・BASIS・KINDS と同じ）
+// 観点・根拠・種別の識別子と、レポートに書く日本語名。code-audit-run.js の VIEWPOINTS・BASIS、harness-audit-run.js の KIND_LEGEND と
+// そろえる（.claude/rules/duplicated-files.md）。ここに無い識別子は、日本語名にならずそのまま出る
 const VIEWPOINTS = {
   bug: 'バグ',
   gap: '考慮漏れ',

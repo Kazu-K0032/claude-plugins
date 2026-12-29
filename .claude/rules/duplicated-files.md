@@ -63,6 +63,7 @@ paths:
 - `rate-limits.json` の形と書き方：`plugins/config/skills/setup-global/scripts/statusline.js`（書く側）と、`plugins/aidd/references/audit-usage.md`・`plugins/aidd/scripts/rate-limit-watch.js`（読む側）。プラグインをまたいでファイルでやり取りするため、片方だけ変えると監視が値を読めなくなる
 - 小さいファイルの束ね方（`BATCH`）：`plugins/aidd/workflows/harness-audit-run.js` と `plugins/aidd/workflows/code-audit-run.js`。Workflow は自己完結で import できないため、同じ値を写して持つ。片方だけ変えると、2 つの監査で見込みの体数と費用の目安がずれる
 - `_findings.json` の形：`plugins/aidd/workflows/code-audit-run.js`・`harness-audit-run.js`（書く側）と、`plugins/aidd/scripts/audit-report.js`（読む側）。片方だけ変えると、レポートを組み立てられない
+- 観点・根拠・種別の識別子と日本語名：`code-audit-run.js` の `VIEWPOINTS`・`BASIS` と、`harness-audit-run.js` の `KIND_LEGEND`、`audit-report.js` の `VIEWPOINTS`・`BASIS`・`KINDS`（どれも上の項目のファイル）。片方だけ足すと、レポートに日本語名でなく英語の識別子が出る
 - JSON を断片に分けて書く処理（`PIECE`・`CHECK_JSON`・`toPieces`・`writeJson`）：上の 2 つの Workflow と `plugins/aidd/workflows/pr-review.js`。理由は `BATCH` と同じ。片方だけ直すと、もう片方で JSON が欠ける
 - オプションの値を読む式（`paren`・`val`）と、語の終わりの文字（`end`）：`guard-destructive.sh`（上の表の組）と `plugins/project/skills/terraform/files/.claude/hooks/guard-terraform.sh`。フックは 1 ファイルずつ配り、共通の処理を読み込めないため、同じ式を写して持つ。片方だけ直すと、もう片方に同じ見逃しが残る
 - 行末の `\`・バッククォートで分けた行をつなぐ処理（`joined`）：上の 2 つと、`plugins/project/skills/gas/files/.claude/hooks/guard-clasp.sh`・`.claude/hooks/guard-claude-mention.sh`。理由は同じ

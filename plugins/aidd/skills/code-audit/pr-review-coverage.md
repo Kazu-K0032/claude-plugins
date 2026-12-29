@@ -1,6 +1,6 @@
 # pr-review の観点との対応（code-audit）
 
-`pr-review`（`workflows/pr-review.js`）の観点を足す・直すときに読む。`code-audit` の観点に漏れが出ないよう、どの観点で見ているか、なぜ扱わないかを対応させる。足したら、`viewpoints.md` と `code-audit-run.js` の `VIEWPOINTS` もそろえ、下の表に行を足す。
+`pr-review`（`workflows/pr-review.js`）の観点を足す・直すときに読む。`code-audit` の観点に漏れが出ないよう、どの観点で見ているか、なぜ扱わないかを対応させる。足したら、`viewpoints.md` と、`code-audit-run.js`・`audit-report.js` の `VIEWPOINTS` もそろえ、下の表に行を足す。
 
 | `pr-review` の観点 | 見ていること | `code-audit` の観点 |
 | --- | --- | --- |

@@ -57,7 +57,7 @@ AIDD（AI-Driven Development）と DocDD（Doc Driven Development）の定型作
 | --- | --- | --- |
 | Bash ツール（Windows では Git Bash） | すべて（`date`・ヒアドキュメントなど） | 動かない。PowerShell だけの環境は対象外 |
 | `gh`（GitHub CLI。ログイン済み） | `issue-start`・`issue-pr-sync`・`pr-create`・`pr-review`・`docs-sync`・`harness-audit`・`code-audit` | Issue・PR を読めない |
-| Node.js | `issue-start`・`issue-pr-sync`・`pr-create`・SessionStart フック・`harness-audit`・`code-audit`（利用上限の監視・レポートの組み立て） | 本文の文字数を数えずに進む。フックは何もせず、下書きは `/aidd:commit` を打った会話でだけ続く。監査は、使用率を示さず、監視と自動の再開なしで続ける。レポートはエージェントが書くため、指摘が多いと書けないことがある |
+| Node.js | `issue-start`・`issue-pr-sync`・`pr-create`・SessionStart フック・`harness-audit`・`code-audit`（利用上限の監視・レポートの組み立て）・`pr-review`（書いた JSON の確かめ） | 本文の文字数を数えずに進む。フックは何もせず、下書きは `/aidd:commit` を打った会話でだけ続く。監査は、使用率を示さず、監視と自動の再開なしで続ける。レポートはエージェントが書くため、指摘が多いと書けないことがある。監査と `pr-review` は、書いた JSON を読み戻さず、行の数で確かめる |
 | `config:setup-global` のステータスライン | `harness-audit`・`code-audit`（利用上限の監視） | 使用率の値が無く、監視と自動の再開なしで続ける。報告に書く |
 | Python 3.9 以上 | `ai-report` | 集計できない |
 | Claude in Chrome | `code-audit` の `--urls` | 実行の前に分かる。直してやり直す・ブラウザなしで続ける・範囲を選び直す・中止から選ぶ。片方の URL だけつながらなければ、つながる側だけで続けることも選べる |

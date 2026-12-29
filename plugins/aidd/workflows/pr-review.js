@@ -163,7 +163,7 @@ const ACTION_FINDINGS = 50
 const SEVERITIES = ['high', 'medium', 'low']
 
 // --- 観点定義 ---
-// 観点を足したら、code-audit の観点（skills/code-audit/viewpoints.md と workflows/code-audit-run.js の VIEWPOINTS）もそろえる。
+// 観点を足したら、code-audit の観点（skills/code-audit/viewpoints.md と、workflows/code-audit-run.js・scripts/audit-report.js の VIEWPOINTS）もそろえる。
 // 対応表は skills/code-audit/pr-review-coverage.md。
 // applies(files) が true の観点だけを起動する（JS で決定的に判定。プロンプト依存にしない）。
 // チェック項目は言語・フレームワークを名指ししない。プロジェクト固有の規約は

@@ -74,7 +74,7 @@ const REWRITE_RESERVE = 10
 const ACTION_FINDINGS = 50
 
 const SEVERITIES = ['high', 'medium', 'low']
-// 指摘の種別の識別子と、レポートに書く日本語名
+// 指摘の種別の識別子と、レポートに書く日本語名。scripts/audit-report.js の KINDS にも同じ値を書く
 const KIND_LEGEND =
   'kind は rule=規約違反、value=価値に反する、drift=規約のずれ、missing=仕組みの欠け、contradiction=値の矛盾、duplication=重複記述、reference-direction=参照方向違反'
 
