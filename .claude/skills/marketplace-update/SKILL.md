@@ -19,6 +19,7 @@ argument-hint: "[重点的に見たい範囲（任意。省略時はすべての
 | --- | --- |
 | `.claude/skills/marketplace-update/scripts/check.py` | 手順 2 で実行する。NG・WARN が何を見ているかを確かめるときに読む |
 | `.claude/skills/marketplace-update/ng-warn.md` | 手順 2 で機械チェックが見る範囲を確かめるとき、手順 3・4 で NG・WARN の直し方と、WARN を残してよい場合を調べるとき |
+| `.claude/skills/marketplace-update/hook-tests.md` | 手順 6 でフックのテストを流すとき |
 | `docs/release.md` | `version` の NG を直すとき（版を上げてよいブランチを確かめる） |
 
 ## 想定している引数
@@ -82,22 +83,14 @@ WARN を 1 件ずつ直す。直し方と、残してよい場合は、`ng-warn.
 マーケットプレイスと同梱の mod を検証し、テストを動かす。
 
 ```bash
-MOD=plugins/config/skills/mod-output-customize/files/mod-output-customize
-P=plugins/project/skills
-H=.claude/hooks
-T=.github/scripts/test-guard
 claude plugin validate --strict .
-claude plugin validate "$MOD"
-claude plugin test "$MOD"
-node --test $P/gas/files/tests/*.test.js
-bash $T-destructive.sh $H/guard-destructive.sh $P/init-repo/files/$H/guard-destructive.sh
-bash $T-terraform.sh $P/terraform/files/$H/guard-terraform.sh
-bash $T-clasp.sh $P/gas/files/$H/guard-clasp.sh
-bash $T-claude-mention.sh $H/guard-claude-mention.sh
+claude plugin validate plugins/config/skills/mod-output-customize/files/mod-output-customize
+claude plugin test plugins/config/skills/mod-output-customize/files/mod-output-customize
+node --test plugins/project/skills/gas/files/tests/*.test.js
 bash .github/scripts/test-commit-batch.sh plugins/aidd/skills/commit/scripts/commit-batch.sh
 ```
 
-フックのテストは、順に流すと 10 分を超えることがあるため、手元ではバックグラウンドで並列に流す。最後の行はコミットするため、利用者に頼む（P1）。
+変数を使わないのは、行を分けて流しても動くようにするため。最後の行はコミットするため、利用者に頼む（P1）。フックのテストは `hook-tests.md` を読んで流す。
 
 ### 7. コミットを利用者に任せる
 
@@ -123,7 +116,7 @@ bash .github/scripts/test-commit-batch.sh plugins/aidd/skills/commit/scripts/com
 - `--strict`（警告も失敗にする）は、マーケットプレイスにだけ付ける。mod は情報の警告が出るため付けない
 - `claude plugin test` は、mod のテスト（`*.test.ts`・`*.test.tsx`）を、mod が動くのと同じ環境で動かす。mod（`hooks/hooks.json` の `modules`）の無いフォルダを渡すと失敗するため、手順 6 には mod のフォルダだけを並べる
 - 手順 2・6 のコマンドは、PR でも `.github/workflows/plugin-checks.yml` が動かす。CI は、`main` へ向けた PR と、リリースの Issue（`release.yml` から呼ぶとき）で `--base` を付ける
-- mod を増やしたら、手順 6 と `plugin-checks.yml` の両方に足す
+- mod を増やしたら、手順 6 と `plugin-checks.yml` の両方に足す。フックのテストを増やしたら、`hook-tests.md` と `plugin-checks.yml` の両方に足す
 - `check.py` に NG・WARN のカテゴリを足したら、`ng-warn.md` にも直し方・判断のしかたを足す
 - 手順 2〜6 は、`@claude` の bot（`issue-to-pr` の手順 5・10）も読む。bot はこのスキルを呼べないため、このファイルだけで分かる書き方にする
 - `git diff` は `--output` で書き込めるため、`allowed-tools` に入れていない（P1 の「確認なしで任せる操作」）
