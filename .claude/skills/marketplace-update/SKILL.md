@@ -8,7 +8,7 @@ argument-hint: "[重点的に見たい範囲（任意。省略時はすべての
 
 # マーケットプレイス更新チェック
 
-このリポジトリ（claude-plugins）の変更を push する前に、**テンプレートの権限設定と各スキルの整合**を検査して直し、スキルが同梱する mod を検証・テストする。`init-repo` が配る deny は導入先で常に効く。スキルが deny に当たるコマンドを使うと、導入先でそのスキルだけが動かなくなる。両者は別ファイルのため、片方だけ直すとずれる。
+このリポジトリ（claude-plugins）の変更を push する前に、**テンプレートの権限設定と各スキルの整合**を検査して直し、同梱の mod を検証・テストする。`init-repo` が配る deny は導入先で常に効く。スキルが deny に当たるコマンドを使うと、導入先でそのスキルだけが動かなくなる。両者は別ファイルのため、片方だけ直すとずれる。
 
 - 外へ書き込むもの：なし。直すのは、手順 3〜5 で見つけたこのリポジトリのファイル
 - 人がすること：deny を緩めるか・食い違いを直さずに残すかの判断、前から上限を超えている文書を縮めるかの判断、`git fetch origin`（`--base` を付けるとき）、コミット・push
@@ -19,6 +19,7 @@ argument-hint: "[重点的に見たい範囲（任意。省略時はすべての
 | --- | --- |
 | `.claude/skills/marketplace-update/scripts/check.py` | 手順 2 で実行する。NG・WARN が何を見ているかを確かめるときに読む |
 | `.claude/skills/marketplace-update/ng-warn.md` | 手順 2 で機械チェックが見る範囲を確かめるとき、手順 3・4 で NG・WARN の直し方と、WARN を残してよい場合を調べるとき |
+| `.claude/skills/marketplace-update/hook-tests.md` | 手順 6 でフックのテストを流すとき |
 | `docs/release.md` | `version` の NG を直すとき（版を上げてよいブランチを確かめる） |
 
 ## 想定している引数
@@ -45,7 +46,7 @@ python .claude/skills/marketplace-update/scripts/check.py
 ```
 
 - `python3` しか無い環境では、そちらで実行する
-- 見る範囲は、`ng-warn.md` の「機械チェックが見るもの」にある。deny との衝突は、`allowed-tools` と、スキルが手順として読む md の本文を見る
+- 見る範囲は、`ng-warn.md` の「機械チェックが見るもの」にある
 - 版を上げるブランチ（リリースの前に版を上げる PR と `hotfix/`）と `release/` のブランチでは、`--base origin/main` を付けて版の上げ忘れも見る。先に利用者に `git fetch origin` を頼み、`origin/main` を最新にしておく
 
 ```bash
@@ -75,21 +76,21 @@ WARN を 1 件ずつ直す。直し方と、残してよい場合は、`ng-warn.
 - スキル・フックが利用先で触れるもの（`tmp/` 以外への書き込み・設定ファイル・`gh` / `git` の書き込み系・環境変数）か、`init-repo` の権限・フック・`.gitignore` を変えた場合、`docs/policies/skill-permission-map.md` を直し、ほかのプラグインの操作を止めていないかを確かめたか（機械チェックは `allowed-tools` と本文のコマンドだけを見る）
   - deny・フックの線引きを変えた場合は、配る規約 `plugins/project/skills/init-repo/files/.claude/rules/permissions.md` と、監査の物差し `plugins/aidd/references/harness-principles.md`（「土台の仕組み」）も直したか（機械チェックの `deny-sync` は、物差しの例に当たる deny がテンプレートに残っているかだけを見る）
 
-直したら、手順 2 をもう一度実行する。今の変更より前からある食い違いを直したときは、今の変更と別のコミットにするよう伝える。目的の違う差分が混ざると、レビューで追いにくいため。
+直したら、手順 2 をもう一度実行する。前からある食い違いを直したときは、今の変更と別のコミットにするよう伝える。目的の違う差分が混ざると、レビューで追いにくいため。
 
 ### 6. マニフェストを検証し、テストを動かす
 
-マーケットプレイスと、スキルが同梱する mod を検証し、mod・`gas` のひな形・フックのテストを動かす。mod はマーケットプレイスのプラグインではなく `claude plugin validate .` では読まれないため、mod のフォルダを直接渡す。
+マーケットプレイスと同梱の mod を検証し、テストを動かす。
 
 ```bash
-MOD=plugins/config/skills/mod-output-customize/files/mod-output-customize
 claude plugin validate --strict .
-claude plugin validate "$MOD"
-claude plugin test "$MOD"
-node --test plugins/project/skills/gas/files/tests/*.test.js
-bash .github/scripts/test-guard-destructive.sh .claude/hooks/guard-destructive.sh plugins/project/skills/init-repo/files/.claude/hooks/guard-destructive.sh
-bash .github/scripts/test-guard-terraform.sh plugins/project/skills/terraform/files/.claude/hooks/guard-terraform.sh
+claude plugin validate plugins/config/skills/mod-output-customize/files/mod-output-customize
+claude plugin test plugins/config/skills/mod-output-customize/files/mod-output-customize
+node --test plugins/project/skills/gas/files/tests/*.test.js .github/scripts/*.test.js
+bash .github/scripts/test-commit-batch.sh plugins/aidd/skills/commit/scripts/commit-batch.sh
 ```
+
+変数を使わないのは、行を分けて流しても動くようにするため。最後の行はコミットするため、利用者に頼む（P1）。フックのテストは `hook-tests.md` を読んで流す。
 
 ### 7. コミットを利用者に任せる
 
@@ -111,11 +112,11 @@ bash .github/scripts/test-guard-terraform.sh plugins/project/skills/terraform/fi
 ## 保守
 
 - 権限規則の仕様（`Edit()` と `Read()` だけが判定に使われること、deny → ask → allow の評価順、allow で deny の例外を作れないこと）は [Configure permissions](https://code.claude.com/docs/ja/permissions) が正典
-- mod は、テンプレート（`skills/<スキル名>/files/`）として同梱している
+- mod は、テンプレート（`skills/<スキル名>/files/`）として同梱している。`claude plugin validate .` では読まれないため、手順 6 でフォルダを直接渡す
 - `--strict`（警告も失敗にする）は、マーケットプレイスにだけ付ける。mod は情報の警告が出るため付けない
 - `claude plugin test` は、mod のテスト（`*.test.ts`・`*.test.tsx`）を、mod が動くのと同じ環境で動かす。mod（`hooks/hooks.json` の `modules`）の無いフォルダを渡すと失敗するため、手順 6 には mod のフォルダだけを並べる
-- 手順 2 の機械チェックと手順 6 のコマンドは、PR でも `.github/workflows/plugin-checks.yml` が動かす。CI は、`main` へ向けた PR と、リリースの Issue（`release.yml` から呼ぶとき）で `--base` を付ける
-- mod を増やしたら、手順 6 と `plugin-checks.yml` の両方に足す
+- 手順 2・6 のコマンドは、PR でも `.github/workflows/plugin-checks.yml` が動かす。CI は、`main` へ向けた PR と、リリースの Issue（`release.yml` から呼ぶとき）で `--base` を付ける
+- mod を増やしたら、手順 6 と `plugin-checks.yml` の両方に足す。フックのテストを増やしたら、`hook-tests.md` と `plugin-checks.yml` の両方に足す
 - `check.py` に NG・WARN のカテゴリを足したら、`ng-warn.md` にも直し方・判断のしかたを足す
 - 手順 2〜6 は、`@claude` の bot（`issue-to-pr` の手順 5・10）も読む。bot はこのスキルを呼べないため、このファイルだけで分かる書き方にする
 - `git diff` は `--output` で書き込めるため、`allowed-tools` に入れていない（P1 の「確認なしで任せる操作」）

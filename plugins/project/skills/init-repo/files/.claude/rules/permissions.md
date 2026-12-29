@@ -31,7 +31,7 @@ Issue・PR・コメント・ブランチの作成は許可している。意図�
 | 対象 | 許可する | 禁止する |
 | --- | --- | --- |
 | 手元のファイル | 読み取り・作成・編集 | 削除、秘匿ファイル（`.env` など）の読み取り |
-| Git | ブランチ・タグの作成、`git fetch`、`git add` | コミット、push、`git remote`、ブランチ・タグ・stash の削除、`.git/` の直接の書き換え |
+| Git | ブランチ・タグの作成、`git fetch`、`git add` | コミット（`aidd` の一括コミットのスクリプト `tmp/<ブランチ名>/commit/` の実行を含む）、push、`git remote`、ブランチ・タグ・stash の削除、`.git/` の直接の書き換え |
 | Issue・PR | 作成、コメント、本文・ラベル・担当者の更新、クローズ | 削除、マージ、レビュー（承認） |
 | GitHub のそのほか | 読み取り | リリース、ワークフローの実行（コメント・ラベルで起動するものを含む）、リポジトリの作成・設定変更・削除、secrets・variables・鍵・ログインの変更 |
 | 外部ツール | 読み取り | リモートへの反映・取り込み（`clasp push` など）、ログイン |
@@ -41,6 +41,7 @@ Issue・PR・コメント・ブランチの作成は許可している。意図�
 - `git remote` は、読み取りも止めている。変更のサブコマンドを並べると、抜けが出やすいため。リモートの URL は `gh repo view` で確かめる
 - `gh release`・`gh ssh-key`・`gh gpg-key` も、同じ理由で読み取り（`view`・`list`）まで止めている。別名（`gh release new`）や、オプションを前に置く形（`gh release -R <リポジトリ> create`）で抜けが出やすいため。読み取りは `gh api` で行う（例：`gh api repos/{owner}/{repo}/releases/latest`・`gh api user/keys`）
 - 外部ツールの禁止は、deny に入れていない。使うツールが決まったら、deny に足す。Terraform と clasp は、`/project:terraform`・`/project:gas` が配るフックで止める。AWS CLI の削除とログインは、`/project:aws` が deny と `guard-destructive.sh` の検出を足す
+- `aidd` の `commit` が書く一括コミットのスクリプトは、`bash tmp/*/commit/*`・`sh tmp/*/commit/*` の形で止める。`git commit` の deny は、スクリプトの中のコミットには当たらないため。実行するのは人。絶対パスなど別の書き方は止まらないため、スキルの禁止事項でも止めている
 - `attribution` の `commit`・`pr` を空文字にし、コミットと PR の本文に Claude の署名行を付けない。コミットの禁止を外しても、Claude の名前が履歴に残らないようにするため
 
 ## deny を足す・外す場合

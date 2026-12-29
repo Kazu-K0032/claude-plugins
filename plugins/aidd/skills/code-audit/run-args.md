@@ -7,6 +7,7 @@
   "files": [{ "path": "src/app.js", "bytes": 1820 }, { "path": "docs/specs/app.md", "bytes": 940 }],
   "viewpoints": "<viewpoints.md の本文>",
   "scope": { "kind": "diff", "base": "origin/develop", "total": 312 },
+  "reportScript": "<audit-report.js のパス>",
   "confirmed": true
 }
 ```
@@ -16,6 +17,7 @@
 | `files` | 手順 3 の一覧。文書も入れる。Workflow が `DOC_EXT` で分ける。`--verify` のときは空配列 |
 | `viewpoints` | `viewpoints.md` の本文をそのまま |
 | `scope` | `kind` は `all`・`diff`・`dir`。差分なら `base`、パスなら `paths`、`total` に全体の件数を入れる。差分をディレクトリで分けたときは、`paths` にそのディレクトリを入れる。`--verify` のときは入れない |
+| `reportScript` | `SKILL.md` の「参照ファイル」の表にある `audit-report.js` のパス。Workflow は、確定した指摘を `_findings.json` に書いた後、このスクリプトでレポートと `_groups.md` を組み立てる。無いか動かせなければエージェントが書くが、指摘が多いと書けないことがある。`--verify`・`--recheck` でも入れる |
 | `confirmed` | 手順 5 で利用者が続けると選んだときだけ `true`。見込みの確認を飛ばした実行を止めるため |
 | `verify` | `--verify` のときだけ入れる（下の「`--verify` の JSON を確かめる」） |
 | `recheck` | `--recheck` のときだけ入れる（下の「`--recheck` のレポートを確かめる」） |
