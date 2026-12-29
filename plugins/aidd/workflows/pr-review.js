@@ -553,7 +553,7 @@ log(
 //    workflow からはファイルを読めないため、下のテンプレートと整形ルールに写して持つ。正典を変えたら、ここもそろえて直す。
 //    workflow スクリプト内では時刻取得が禁止（Date.now/new Date は throw）のため、
 //    ブランチ名とタイムスタンプの算出・パス組み立てはエージェントに Bash で行わせる。
-//    ブランチ名の / を - に置換する規約は aidd の README.md の「ブランチ名の / は - に置き換える」。
+//    ブランチ名の / を - に置換する規約と、ほかの記号も置き換える理由は aidd の README.md の「ブランチ名の / は - に置き換える」。
 phase('Report')
 // 上限を超える agent() は例外になるため、残りの体数を数えて使う。ここまでの体数は Context 1・Review・Verify。5 は余り
 let agentsLeft = Math.max(0, AGENT_LIMIT - 1 - reviewUnits.length - allVerified.length - 5)
@@ -564,8 +564,17 @@ function reportAgent(lines, label, schema) {
 }
 
 // --- JSON を断片に分けて書く ---
-// code-audit-run.js・harness-audit-run.js にも同じ関数（toPieces・writeJson）がある。workflow は自己完結で import できないため写して持つ。
+// code-audit-run.js・harness-audit-run.js にも同じ関数（safeBase・toPieces・writeJson）がある。workflow は自己完結で import できないため写して持つ。
 // 片方を変えたら、ほかもそろえる（.claude/rules/duplicated-files.md）。
+// 書き出し先は、後の段が Bash のコマンドに入れる。ブランチ名には $( ) や ; も使え、そのまま入れるとコマンドとして動くため、
+// 英数字・「.」「_」「-」と、日本語など ASCII の外の文字だけを残す。絶対パスで返ってきたら、tmp/ からのパスにする
+function safeBase(value) {
+  return String(value || '')
+    .replace(/\\/g, '/')
+    .replace(/\.md$/, '')
+    .replace(/^.*\/(?=tmp\/)/, '')
+    .replace(/[^\w./\u0080-\uffff-]/g, '-')
+}
 // 1 行目に head（件数を含む）を、その後に arrays の要素を 1 行 1 件で置く。順につなぐと 1 つの JSON になる断片を返す
 function toPieces(head, arrays, scale) {
   const pieces = [{ text: JSON.stringify(head).slice(0, -1), items: 0 }]
@@ -659,9 +668,10 @@ async function writeJson({ name, target, dir, head, arrays, keep }) {
 const paths = await reportAgent(
   [
     'pr-review のレポートの書き出し先を決めよ。ファイルは書かない（ディレクトリだけ作る）。',
-    '- Bash で現在ブランチ名を取得する: git rev-parse --abbrev-ref HEAD',
+    "- Bash で次を実行し、出た 1 行を <branch> とする（ブランチ名の記号は - に置き換わる）: git rev-parse --abbrev-ref HEAD | LC_ALL=C tr -c 'A-Za-z0-9._\\n\\200-\\377-' '-'",
+    '- 置き換える前のブランチ名は、コマンドに入れない。名前の中の記号が、コマンドとして動くことがあるため。',
     '- Bash でタイムスタンプを取得する（時分秒）: date +%Y%m%d_%H%M%S',
-    '- base は tmp/<branch>/pr-review_<timestamp> とする。ブランチ名に / が含まれる場合は - に置換する。',
+    '- base は tmp/<branch>/pr-review_<timestamp> とする。',
     '- mkdir -p tmp/<branch> でディレクトリを作成する。',
     '- <base>.md・<base>_findings.json のどちらかが既にあれば、上書きしないよう、base の末尾に _2 を付ける。',
     '- base（拡張子なし）を返す。',
@@ -670,7 +680,7 @@ const paths = await reportAgent(
   PATHS_SCHEMA
 )
 if (!paths || !paths.base) throw new Error('レポートの書き出し先を決める段が止まりました。同じ指定で実行し直してください。')
-const base = paths.base.replace(/\.md$/, '')
+const base = safeBase(paths.base)
 const partsDir = base.replace(/([^/]+)$/, 'work/pr-review/$1')
 
 // 同じ位置の指摘は、同じ内容なら 1 件にまとめるため、組を分けても離れないよう、位置ごとに集める。

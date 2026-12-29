@@ -202,3 +202,71 @@ test('_findings.json でないファイルは、終了コード 2 で断る', ()
   assert.equal(run('report.md').code, 2);
   assert.equal(run().code, 2);
 });
+
+// --- 書く側（Workflow） ---
+// Workflow は自己完結で、import も require もできない。同じ処理を写して持つため、文字列で切り出して確かめる
+const WORKFLOWS = Object.fromEntries(['code-audit-run', 'harness-audit-run', 'pr-review'].map((name) => [
+  name, read(path.join(__dirname, '..', '..', 'plugins', 'aidd', 'workflows', `${name}.js`)).replace(/\r\n/g, '\n'),
+]));
+const SHARED = {
+  PIECE: /^const PIECE = .*$/m,
+  safeBase: /^function safeBase\([\s\S]*?^\}$/m,
+  toPieces: /^function toPieces\([\s\S]*?^\}$/m,
+  CHECK_JSON: /^const CHECK_JSON =\n(?: {2}.*\n)+/m,
+  writeJson: /^async function writeJson\([\s\S]*?^\}$/m,
+};
+const cut = (name, key) => {
+  const found = WORKFLOWS[name].match(SHARED[key]);
+  assert.ok(found, `${name}.js に ${key} が無い。名前や形を変えたら、このテストも直す`);
+  return found[0];
+};
+const shared = new Function(`${Object.keys(SHARED).map((key) => cut('code-audit-run', key)).join('\n')}\nreturn { PIECE, safeBase, toPieces, CHECK_JSON };`)();
+
+test('JSON を分けて書く処理は、3 つの Workflow で同じ', () => {
+  for (const key of Object.keys(SHARED)) {
+    for (const name of ['harness-audit-run', 'pr-review']) assert.equal(cut(name, key), cut('code-audit-run', key), `${name}.js の ${key}`);
+  }
+});
+
+test('Workflow が分けて書いた断片をつなぐと、レポートを組み立てられる', () => {
+  const findings = range(60).map((i) => finding(i, { problem: `"引用符"・C:\\path・改行\n・問題 ${i}` }));
+  const { findings: list, fixedPrev, groups, ...head } = auditOf(findings, range(30).map((i) => group(i, [`F${i}`])));
+  const pieces = shared.toPieces(head, { findings: list, fixedPrev, groups }, 1);
+  assert.ok(pieces.length > 1);
+  assert.ok(pieces.every((p) => p.items <= shared.PIECE.items));
+  assert.equal(pieces.reduce((n, p) => n + p.items, 0), 90);
+  const files = setup(pieces.map((p) => p.text).join(''));
+  const check = spawnSync(process.execPath, ['-e', shared.CHECK_JSON, files.source], { encoding: 'utf8' });
+  assert.equal(check.stdout.trim(), 'notes=3 actions=1 findings=60 fixedPrev=0 groups=30');
+  const r = run(files.source);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /原因の束: .*（30 束）\n指摘: 60 件/);
+});
+
+test('Workflow が 1 行目と一覧に付ける名前は、レポートを組み立てる側と同じ', () => {
+  const expected = {
+    'code-audit-run': [['version', 'tool', 'counts', 'intro', 'notes', 'actions'], ['findings', 'fixedPrev', 'groups']],
+    'harness-audit-run': [['version', 'tool', 'counts', 'title', 'intro', 'notes', 'actions'], ['findings']],
+  };
+  for (const [name, [head, arrays]] of Object.entries(expected)) {
+    const call = WORKFLOWS[name].match(/name: 'findings',\n[\s\S]*?head: \{(.*)\},\n\s*arrays: \{(.*)\},\n/);
+    assert.ok(call, `${name}.js に、確定指摘を書く呼び出しが無い。形を変えたら、このテストも直す`);
+    // 値の側にある同じ名前（todo: actions など）には当てない
+    const has = (key) => new RegExp(`(?:^|,) *${key} *(?:[:,]|$)`);
+    for (const key of head) assert.match(call[1], has(key), `${name}.js の head の ${key}`);
+    for (const key of arrays) assert.match(call[2], has(key), `${name}.js の arrays の ${key}`);
+    if (arrays.includes('groups')) assert.match(call[1], /counts: \{[^}]*\bgroups:/, `${name}.js の counts の groups`);
+  }
+});
+
+test('書き出し先のブランチ名の記号は、コマンドとして動かない文字に置き換える', () => {
+  const { safeBase } = shared;
+  assert.equal(safeBase('tmp/issues-5-sample/pr-review_20260101_120000'), 'tmp/issues-5-sample/pr-review_20260101_120000');
+  assert.equal(safeBase('tmp/日本語の名前/pr-review_1.md'), 'tmp/日本語の名前/pr-review_1');
+  assert.equal(safeBase('C:\\Users\\Taro Yamada\\repo\\tmp\\b\\pr-review_1'), 'tmp/b/pr-review_1');
+  assert.equal(safeBase(undefined), '');
+  // git がブランチ名に許す記号
+  for (const branch of ['x-$(id)', 'x-`id`', 'x;id', 'x|id', 'x&id', 'x"id"', "x'id'", 'x>id', 'x${IFS}id', 'x#!%=,+@{id}']) {
+    assert.match(safeBase(`tmp/${branch}/pr-review_1`), /^tmp\/[\w.-]+\/pr-review_1$/, branch);
+  }
+});
