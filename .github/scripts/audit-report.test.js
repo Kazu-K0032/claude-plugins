@@ -145,6 +145,7 @@ test('harness-audit は、見出しを 1 段下げて書く', () => {
     { kind: 'rule', severity: 'high', files: ['docs/a.md'], topic: '決まりの文', location: '3 行目', detail: '内容 1', reason: '根拠 1', source: 'CLAUDE.md' },
     { kind: 'missing', severity: 'low', files: [], topic: '削除を止めるフック', detail: '内容 2', reason: '根拠 2', source: '設計思想の要約' },
     { kind: 'contradiction', severity: 'low', files: ['a.md', 'b.md'], topic: 'ポート番号', detail: '内容 3', reason: '根拠 3' },
+    { kind: 'value', severity: 'low', files: ['c.md'], topic: '「人が判断する」に反する書き方', detail: '内容 4', reason: '根拠 4', source: 'docs/values/v03.md' },
   ];
   const files = setup({
     version: 1, tool: 'harness-audit', counts: countsOf(findings), title: '監査 20260101_120000（branch: main）', intro: 'この監査は…', notes: ['範囲：全体'], actions: ['`docs/a.md` を直す'], findings,
@@ -157,6 +158,8 @@ test('harness-audit は、見出しを 1 段下げて書く', () => {
   assert.match(report, /- 対象ファイル：`docs\/a\.md`\n {2}- 種別：規約違反\n {2}- 場所：3 行目\n {2}- 内容：内容 1\n {2}- 根拠：根拠 1\n {2}- 出典：CLAUDE\.md\n/);
   assert.match(report, /- 対象ファイル：（無し）\n {2}- 種別：仕組みの欠け\n {2}- 項目：削除を止めるフック\n/);
   assert.match(report, /- 対象ファイル：`a\.md`、`b\.md`\n {2}- 種別：値の矛盾\n {2}- 項目：ポート番号\n/);
+  // どの価値に反するかが、レポートだけで分かるようにする
+  assert.match(report, /- 対象ファイル：`c\.md`\n {2}- 種別：価値に反する\n {2}- 価値の文：「人が判断する」に反する書き方\n/);
   assert.equal(fs.existsSync(files.groups), false);
 });
 
@@ -181,14 +184,24 @@ test('件数・束・番号が合わなければ、何も書かずに失敗す�
   }
 });
 
-test('レポートが既にあれば、上書きせずに失敗する', () => {
+test('中身の違うレポートが既にあれば、上書きせずに失敗する', () => {
   const files = setup(auditOf([finding(1)], [group(1, ['F1'])]));
   fs.writeFileSync(files.report, 'ブラウザでの確認を書き足したレポート');
   const r = run(files.source);
   assert.equal(r.code, 1);
-  assert.match(r.out, /^失敗: レポートが既にある/);
+  assert.match(r.out, /^失敗: 中身の違うレポートが既にある/);
   assert.equal(read(files.report), 'ブラウザでの確認を書き足したレポート');
   assert.equal(fs.existsSync(files.groups), false);
+});
+
+test('同じ中身のレポートが既にあれば、書けたものとして扱う', () => {
+  const files = setup(auditOf([finding(1)], [group(1, ['F1'])]));
+  const first = run(files.source);
+  const report = read(files.report);
+  const again = run(files.source);
+  assert.equal(again.code, 0, again.out);
+  assert.equal(again.out, first.out);
+  assert.equal(read(files.report), report);
 });
 
 test('_groups.md だけが残っていても、レポートを書ける', () => {

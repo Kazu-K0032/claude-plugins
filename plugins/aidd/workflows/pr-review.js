@@ -153,6 +153,28 @@ const PART_SCHEMA = {
   },
 }
 
+// 同じ位置で重さの違う指摘のうち、同じ内容の組
+const SAME_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['same'],
+  properties: {
+    same: {
+      type: 'array',
+      description: '同じ内容の組。無ければ空配列',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['n', 'sameAs'],
+        properties: {
+          n: { type: 'number', description: '軽い方の指摘の番号' },
+          sameAs: { type: 'number', description: '同じ内容の、重い方の指摘の番号' },
+        },
+      },
+    },
+  },
+}
+
 // 1 つの workflow のエージェント数の上限
 const AGENT_LIMIT = 1000
 // JSON を書くときの、断片 1 つの上限（件数と文字数）。code-audit-run.js・harness-audit-run.js の PIECE と同じ値にする。
@@ -683,19 +705,35 @@ if (!paths || !paths.base) throw new Error('レポートの書き出し先を決
 const base = safeBase(paths.base)
 const partsDir = base.replace(/([^/]+)$/, 'work/pr-review/$1')
 
-// 同じ位置の指摘は、同じ内容なら 1 件にまとめるため、組を分けても離れないよう、位置ごとに集める。
-// 位置の中で最も重い重大度の見出しに入れ、見出しの中はパスと行の順に並べる
-const spots = new Map()
-for (const { isReal, ...f } of confirmed) {
-  const key = `${normalizePath(f.file)}:${String(f.line).trim()}`
-  spots.set(key, [...(spots.get(key) || []), { ...f, file: normalizePath(f.file) }])
-}
-const heaviestOf = (list) => SEVERITIES.find((s) => list.some((f) => f.severity === s))
+// 重大度・パス・行の順に並べる。番号は、分けて書いたときに、どの指摘を書いたかを確かめるために振る
+const severityRank = (f) => SEVERITIES.indexOf(f.severity)
 const startOf = (f) => (lineRange(f.line) || [0])[0]
-const byPath = (a, b) => (a[0].file < b[0].file ? -1 : a[0].file > b[0].file ? 1 : startOf(a[0]) - startOf(b[0]))
-const sections = SEVERITIES.map((severity) => ({ severity, spots: [...spots.values()].filter((s) => heaviestOf(s) === severity).sort(byPath) }))
-// 番号は、分けて書いたときに、どの指摘を書いたかを確かめるために振る
-const findingItems = sections.flatMap((s) => s.spots.flat()).map((f, i) => ({ n: i + 1, ...f }))
+const findingItems = confirmed
+  .map(({ isReal, ...f }) => ({ ...f, file: normalizePath(f.file) }))
+  .sort((a, b) => severityRank(a) - severityRank(b) || (a.file < b.file ? -1 : a.file > b.file ? 1 : startOf(a) - startOf(b)))
+  .map((f, i) => ({ n: i + 1, ...f }))
+
+// 同じ位置の指摘は、同じ内容なら 1 件にまとめるため、分けて書くときも離さない。
+// 行が分からない指摘は、同じ位置かどうかも分からないため、1 件ずつ別の位置とみなす
+const spotOf = (f) => (lineRange(f.line) ? `${f.file}:${String(f.line).trim()}` : `n${f.n}`)
+const bySpot = (list) => {
+  const spots = new Map()
+  for (const f of list) spots.set(spotOf(f), [...(spots.get(spotOf(f)) || []), f])
+  return [...spots.values()]
+}
+// 位置を離さずに、PIECE.items 件までの組にする
+function packSpots(spots) {
+  const packs = []
+  for (const spot of spots) {
+    const last = packs[packs.length - 1]
+    if (last && last.length + spot.length <= PIECE.items) last.push(...spot)
+    else packs.push([...spot])
+  }
+  return packs
+}
+const splitReport = findingItems.length > PIECE.items
+// 同じ位置に、重さの違う指摘がある組。分けて書くと見出しごとに別の 1 体が書くため、同じ内容かを先に見分ける
+const mixedPacks = splitReport ? packSpots(bySpot(findingItems).filter((s) => new Set(s.map((f) => f.severity)).size > 1)) : []
 
 const findingsPath = `${base}_findings.json`
 const findingsWritten = await writeJson({
@@ -710,8 +748,8 @@ const findingsWritten = await writeJson({
     title: ctx.title,
   },
   arrays: { findings: findingItems },
-  // 分けて書く体数（書き直しを含む）と、最後にまとめる 1 体を残す
-  keep: 2 * Math.ceil(confirmed.length / PIECE.items) + 1,
+  // 同じ内容かを見分ける体数・分けて書く体数（書き直しを含む）と、最後にまとめる 1 体を残す
+  keep: mixedPacks.length + 2 * Math.ceil(confirmed.length / PIECE.items) + 1,
 })
 if (!findingsWritten) log('確定指摘の JSON を書けなかった。レポートは続けて書く')
 
@@ -798,30 +836,54 @@ const writeWhole = () =>
     REPORT_SCHEMA
   )
 
+// 重さの違う同じ内容の指摘は、重い方の見出しに入れる。違う内容なら、それぞれの重さの見出しに残す。
+// 見分ける段が止まったら、違う内容として扱う。軽い指摘を、必ず直すものと取り違えないようにするため
+async function findSections() {
+  const outs = await parallel(
+    mixedPacks.map((items, i) => () =>
+      reportAgent(
+        [
+          '次の指摘のうち、同じ file・line で、実質同じ内容のものを見分けよ。ファイルは読まなくてよく、書き換えない。',
+          untrustedLine,
+          '- 同じ内容は、直す所と直し方が同じもの。同じ行でも、別の問題なら同じとしない。',
+          '- 重さ（severity）が違う組だけを、軽い方の番号を n、重い方の番号を sameAs に入れて返す。無ければ空配列にする。',
+          '',
+          '指摘（JSON）:',
+          JSON.stringify(items.map(({ n, severity, file, line, description, fix }) => ({ n, severity, file, line, description, fix }))),
+        ],
+        `report-same:${i + 1}/${mixedPacks.length}`,
+        SAME_SCHEMA
+      )
+    )
+  )
+  const stopped = outs.filter((o) => !o).length
+  if (stopped) log(`同じ内容かを見分ける段が ${stopped} 体止まった。同じ指摘が、重さの違う見出しに重なって出ることがある`)
+  const byNumber = new Map(findingItems.map((f) => [f.n, f]))
+  const heavier = new Map()
+  for (const { n, sameAs } of outs.filter(Boolean).flatMap((o) => o.same)) {
+    const [light, heavy] = [byNumber.get(n), byNumber.get(sameAs)]
+    if (light && heavy && spotOf(light) === spotOf(heavy) && severityRank(heavy) < severityRank(light)) heavier.set(n, heavy)
+  }
+  const placeOf = (f) => (heavier.has(f.n) ? placeOf(heavier.get(f.n)) : f.severity)
+  return SEVERITIES.map((severity) => ({ severity, packs: packSpots(bySpot(findingItems.filter((f) => placeOf(f) === severity))) }))
+}
+
 let unwritten = []
 // 分けて書く。同じ位置の指摘を離さず、重大度をまたがずに、PIECE.items 件までの組にする
 async function writeInParts() {
-  let n = 0
+  const sections = await findSections()
   const parts = []
   // 指摘の無い見出しは、次に書く断片の先頭に「なし」と一緒に置く
   let prefix = ''
   for (const section of sections) {
     prefix += `## ${section.severity}\n\n`
-    if (!section.spots.length) prefix += 'なし\n\n'
-    let items = []
-    const flush = () => {
-      if (!items.length) return
+    if (!section.packs.length) prefix += 'なし\n\n'
+    for (const items of section.packs) {
       parts.push({ name: `${String(parts.length + 1).padStart(3, '0')}-${section.severity}.md`, prefix, items })
       prefix = ''
-      items = []
     }
-    for (const spot of section.spots) {
-      if (items.length && items.length + spot.length > PIECE.items) flush()
-      items.push(...spot.map(() => findingItems[n++]))
-    }
-    flush()
     // 次の見出しの前に、空の行を入れる
-    if (section.spots.length) prefix = '\n'
+    if (section.packs.length) prefix = '\n'
   }
   const reportDir = `${partsDir}/report`
   const writePart = (part) =>
@@ -887,7 +949,7 @@ async function writeInParts() {
     REPORT_SCHEMA
   )
 }
-const report = findingItems.length > PIECE.items ? await writeInParts() : await writeWhole()
+const report = splitReport ? await writeInParts() : await writeWhole()
 if (!report || !report.path) log(`レポートを書けなかった（エージェントの失敗・スキップ）${findingsWritten ? `。確定指摘は ${findingsPath} に残っている` : ''}`)
 
 // 戻り値を受け取って利用者に伝えるのは呼び出し元の Claude のため、パスの伝え方を戻り値に添える。

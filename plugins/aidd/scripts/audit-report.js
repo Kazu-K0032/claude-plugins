@@ -6,8 +6,9 @@
 //     同じ名前の <…>.md（レポート）と、原因の束があれば <…>_groups.md を書く。
 //     書けたら「レポート:」「原因の束:」「指摘:」の行を出し、終了コード 0。
 //     書けなければ「失敗: <理由>」を出し、終了コード 1。使えない引数は終了コード 2。
-// JSON として読めない・件数が合わない・レポートが既にあるときは、何も書かない。
+// JSON として読めない・件数が合わない・中身の違うレポートが既にあるときは、何も書かない。
 // レポートには、ブラウザでの確認の結果をスキルが書き足すことがあり、上書きすると消えるため。
+// 同じ中身のレポートがあれば、書けたものとして扱う。書いた直後に監査が止まり、再開で同じ段をやり直すことがあるため。
 // 入力の形は、workflows/code-audit-run.js・harness-audit-run.js（書く側）とそろえる（.claude/rules/duplicated-files.md）。
 //   1 行目: { version, tool, counts: { total, high, medium, low, groups? }, title?, intro, notes: [行], actions: [行],
 //   続き:     findings: [1 行 1 件], fixedPrev?: [1 行 1 件], groups?: [1 行 1 束] }
@@ -73,13 +74,14 @@ function main() {
   const groupsFile = `${base}_groups.md`;
   try {
     const data = load(source);
-    if (fs.existsSync(reportFile)) throw new Error(`レポートが既にある（${reportFile}）`);
     // 先に両方を組み立てる。片方だけを書いて止まらないようにするため
     const report = renderReport(data);
+    const written = fs.existsSync(reportFile);
+    if (written && fs.readFileSync(reportFile, 'utf8') !== report) throw new Error(`中身の違うレポートが既にある（${reportFile}）`);
     const groups = data.groups.length ? renderGroups(data, reportFile) : null;
     // _groups.md には誰も書き足さないため、前の実行が途中まで書いたものは上書きする
     if (groups) fs.writeFileSync(groupsFile, groups);
-    fs.writeFileSync(reportFile, report, { flag: 'wx' });
+    if (!written) fs.writeFileSync(reportFile, report, { flag: 'wx' });
     print(`レポート: ${reportFile}`);
     if (groups) print(`原因の束: ${groupsFile}（${data.groups.length} 束）`);
     print(`指摘: ${data.findings.length} 件（${SEVERITIES.map((s) => `${s} ${data.counts[s]}`).join('・')}）`);
@@ -175,8 +177,8 @@ function harnessFinding(f) {
     `- 対象ファイル：${files.length ? files.map(code).join('、') : '（無し）'}`,
     `  - 種別：${KINDS[f.kind] || f.kind}`,
     ...item('場所', f.location, '  '),
-    // 規約違反・価値に反するの topic は決まりの文で、出典と根拠に出るため書かない
-    ...(f.kind === 'rule' || f.kind === 'value' ? [] : item('項目', f.topic, '  ')),
+    // 規約違反の topic は決まりの文で、出典と根拠に出るため書かない。価値に反するは解釈を含むため、価値の文の引用（topic）を書く
+    ...(f.kind === 'rule' ? [] : item(f.kind === 'value' ? '価値の文' : '項目', f.topic, '  ')),
     ...item('内容', f.detail, '  '),
     ...item('根拠', f.reason, '  '),
     ...item('出典', f.source, '  '),
