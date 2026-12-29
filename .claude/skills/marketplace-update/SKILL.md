@@ -86,7 +86,7 @@ WARN を 1 件ずつ直す。直し方と、残してよい場合は、`ng-warn.
 claude plugin validate --strict .
 claude plugin validate plugins/config/skills/mod-output-customize/files/mod-output-customize
 claude plugin test plugins/config/skills/mod-output-customize/files/mod-output-customize
-node --test plugins/project/skills/gas/files/tests/*.test.js
+node --test plugins/project/skills/gas/files/tests/*.test.js .github/scripts/*.test.js
 bash .github/scripts/test-commit-batch.sh plugins/aidd/skills/commit/scripts/commit-batch.sh
 ```
 
