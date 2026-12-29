@@ -80,8 +80,9 @@ function waitReset(opts, limit) {
     print(`再開しない: ${start.missing}`);
     return;
   }
-  // 5 時間枠がもう無い・リセットを過ぎているときは、待たずに確かめる
-  let resetsAt = start.five && !start.five.reset ? start.five.resetsAt : 0;
+  // 待つのは、始めたときの使用率がしきい値以上のときだけ。枠が無い・使用率が低いときは、待機を始める前にリセットされていて、
+  // 新しい枠のリセットまで待つと、すぐ再開できるのに最大 5 時間止まるため
+  let resetsAt = start.five && start.five.used >= limit.value ? start.five.resetsAt : 0;
   if (resetsAt === null) {
     print('再開しない: 5 時間枠のリセットの時刻が分からない');
     return;

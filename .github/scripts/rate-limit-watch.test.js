@@ -134,6 +134,11 @@ describe('rate-limit-watch.js', { concurrency: 8 }, () => {
     assert.match((await run(limitsFile(seven(41)), ['--wait-reset'])).line, /^再開してよい:/);
   });
 
+  test('--wait-reset は、始めたときの使用率がしきい値より小さければ、次のリセットを待たずに「再開してよい」を出す', async () => {
+    const r = await run(limitsFile({ ...five(3, inSeconds(5 * HOUR)), ...seven(41) }), ['--wait-reset']);
+    assert.match(r.line, /^再開してよい:/);
+  });
+
   test('--wait-reset は、7 日枠がしきい値以上なら「再開しない」を出す', async () => {
     const r = await run(limitsFile({ ...five(91, inSeconds(1)), ...seven(90) }), ['--wait-reset']);
     assert.match(r.line, /^再開しない: 7日枠の使用率 90% が、しきい値 90% 以上/);
@@ -154,9 +159,11 @@ describe('rate-limit-watch.js', { concurrency: 8 }, () => {
   });
 
   test('--wait-reset は、新しい 5 時間枠もしきい値以上なら、次のリセットまで待つ', async () => {
-    const file = limitsFile({ ...five(91, inSeconds(1)), ...seven(41) });
-    const next = inSeconds(5);
+    const file = limitsFile({ ...five(91, inSeconds(8)), ...seven(41) });
     const w = start(file, ['--wait-reset']);
+    // 最初の枠を読ませてから差し替える。起動の前に差し替えると、新しい枠を最初の枠として待つだけになる
+    await wait(4000);
+    const next = inSeconds(7);
     write(file, { ...five(95, next), ...seven(41) });
     const r = await w.done;
     assert.ok(Date.now() >= next * 1000, '次のリセットの前に終わっていない');
