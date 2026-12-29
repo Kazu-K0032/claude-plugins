@@ -2,7 +2,7 @@
 
 `docs-sync`・`pr-review`・`harness-audit`・`code-audit` が `tmp/<ブランチ名>/` に書くレポートの、共通の構成と書き方。4 つのレポートを同じ順で読めるようにするため、ここを正典にする。
 
-ワークフロー（`workflows/pr-review.js`・`workflows/harness-audit-run.js`・`workflows/code-audit-run.js`）は、このファイルを読めない。そのため、同じ決まりをプロンプトに写して持つ。ここを変えるときは、写しもそろえて直す（一覧は `README.md` の「点検レポートは同じ構成にする」）。
+ワークフロー（`workflows/pr-review.js`・`workflows/harness-audit-run.js`・`workflows/code-audit-run.js`）は、このファイルを読めない。そのため、同じ決まりをプロンプトに写して持つ。2 つの監査のレポートを組み立てる `scripts/audit-report.js` も、同じ決まりを持つ。ここを変えるときは、写しもそろえて直す（一覧は `README.md` の「点検レポートは同じ構成にする」）。
 
 ## 構成
 
