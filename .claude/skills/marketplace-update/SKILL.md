@@ -85,16 +85,17 @@ WARN を 1 件ずつ直す。直し方と、残してよい場合は、`ng-warn.
 MOD=plugins/config/skills/mod-output-customize/files/mod-output-customize
 P=plugins/project/skills
 H=.claude/hooks
-T=.github/scripts/test-guard
+S=.github/scripts
+T=$S/test-guard
 claude plugin validate --strict .
 claude plugin validate "$MOD"
 claude plugin test "$MOD"
-node --test $P/gas/files/tests/*.test.js
+node --test $P/gas/files/tests/*.test.js $S/*.test.js
 bash $T-destructive.sh $H/guard-destructive.sh $P/init-repo/files/$H/guard-destructive.sh
 bash $T-terraform.sh $P/terraform/files/$H/guard-terraform.sh
 bash $T-clasp.sh $P/gas/files/$H/guard-clasp.sh
 bash $T-claude-mention.sh $H/guard-claude-mention.sh
-bash .github/scripts/test-commit-batch.sh plugins/aidd/skills/commit/scripts/commit-batch.sh
+bash $S/test-commit-batch.sh plugins/aidd/skills/commit/scripts/commit-batch.sh
 ```
 
 フックのテストは、順に流すと 10 分を超えることがあるため、手元ではバックグラウンドで並列に流す。最後の行はコミットするため、利用者に頼む（P1）。
